@@ -1,0 +1,248 @@
+export type FighterId =
+  | 'kairo'
+  | 'bruno'
+  | 'akira'
+  | 'viktor'
+  | 'maya'
+  | 'ryuzen'
+  | 'blaze'
+  | 'shadow';
+
+export type StageId =
+  | 'waterfall_forest'
+  | 'ancient_temple'
+  | 'city_rooftop'
+  | 'mountain_dojo'
+  | 'underground_arena';
+
+export type GameMode = 'arcade' | 'versus' | 'training' | 'survival';
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+export type AppScreen =
+  | 'loading'
+  | 'menu'
+  | 'character_select'
+  | 'stage_select'
+  | 'battle'
+  | 'settings'
+  | 'high_scores';
+
+export type FighterPoseState =
+  | 'idle'
+  | 'walk_forward'
+  | 'walk_back'
+  | 'run'
+  | 'jump'
+  | 'crouch'
+  | 'punch'
+  | 'light_kick'
+  | 'heavy_kick'
+  | 'block'
+  | 'hitstun'
+  | 'knockdown'
+  | 'special'
+  | 'victory'
+  | 'defeat';
+
+export type AttackKind = 'punch' | 'light_kick' | 'heavy_kick' | 'special';
+
+export type SpecialKind =
+  | 'energy_wave'      // Kairo: glowing dragon-palm ki wave
+  | 'ground_quake'     // Bruno: seismic charge slam
+  | 'shuriken_dash'    // Akira: twin kunai burst + dash
+  | 'bear_lariat'      // Viktor: spinning heavy lariat rush
+  | 'crescent_kick'    // Maya: rising double arc kick
+  | 'blade_arc'        // Ryuzen: slicing vacuum wave
+  | 'inferno_fist'     // Blaze: blazing flame wave
+  | 'shadow_strike';   // Shadow: phantom blink slash
+
+export interface FighterPalette {
+  skin: string;
+  skinShadow: string;
+  hair: string;
+  primary: string;
+  primaryDark: string;
+  secondary: string;
+  accent: string;
+  boots: string;
+  aura: string;
+  outline: string;
+}
+
+export interface FighterConfig {
+  id: FighterId;
+  name: string;
+  title: string;
+  archetype: string;
+  origin: string;
+  bio: string;
+  specialName: string;
+  specialKind: SpecialKind;
+  specialCost: number;
+  unlockByDefault: boolean;
+  stats: {
+    power: number;     // 1-10
+    speed: number;     // 1-10
+    defense: number;   // 1-10
+    range: number;     // 1-10
+  };
+  maxHp: number;
+  walkSpeed: number;
+  runSpeed: number;
+  jumpVelocity: number;
+  heightScale: number;
+  widthScale: number;
+  palette: FighterPalette;
+  visual: {
+    build: 'balanced' | 'heavy' | 'lean' | 'muscular' | 'agile' | 'armored' | 'brawler' | 'stealth';
+    hairStyle: 'spiky' | 'buzz' | 'ponytail' | 'mohawk' | 'high_ponytail' | 'topknot' | 'flame_sweep' | 'hood';
+    headgear?: 'headband' | 'wrap' | 'mask' | 'kabuto_crest' | 'scarf' | 'none';
+    hasCapeOrSash?: 'sash' | 'headband_tails' | 'scarf' | 'none';
+    weapon?: 'katana' | 'gauntlets' | 'kunai' | 'none';
+  };
+}
+
+export interface StageConfig {
+  id: StageId;
+  name: string;
+  subtitle: string;
+  location: string;
+  imagePath: string;
+  ambientType: 'waterfall' | 'temple' | 'city' | 'dojo' | 'underground';
+  groundY: number;           // Y coordinate inside 1280x720 world where fighter feet rest
+  musicTempoBpm: number;
+  musicRootHz: number;
+  ambientOverlayColor: number;
+  ambientOverlayAlpha: number;
+  shadowAlpha: number;
+}
+
+export interface InputFrame {
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+  block: boolean;
+  run: boolean;
+  punch: boolean;
+  lightKick: boolean;
+  heavyKick: boolean;
+  special: boolean;
+  // Edge-triggered actions
+  jumpPressed: boolean;
+  punchPressed: boolean;
+  lightKickPressed: boolean;
+  heavyKickPressed: boolean;
+  specialPressed: boolean;
+}
+
+export interface FighterSnapshot {
+  id: FighterId;
+  name: string;
+  hp: number;
+  maxHp: number;
+  displayHp: number; // Trailing yellow/red bar
+  energy: number;
+  maxEnergy: number;
+  score: number;
+  roundsWon: number;
+  comboCount: number;
+  comboDamage: number;
+  state: FighterPoseState;
+  isBlocking: boolean;
+}
+
+export interface TrainingStats {
+  lastHitDamage: number;
+  lastMoveName: string;
+  comboHits: number;
+  comboTotalDamage: number;
+  maxCombo: number;
+  dummyBehavior: 'stand' | 'crouch' | 'block' | 'attack';
+}
+
+export interface HudSnapshot {
+  mode: GameMode;
+  difficulty: Difficulty;
+  stageId: StageId;
+  stageName: string;
+  roundNumber: number;
+  roundsToWin: number;
+  timer: number;
+  phase: 'intro' | 'fight' | 'round_over' | 'match_over';
+  bannerText: string;
+  bannerSubtext: string;
+  paused: boolean;
+  winnerPlayer: 1 | 2 | 'draw' | null;
+  arcadeStageIndex: number;
+  arcadeTotalStages: number;
+  survivalWins: number;
+  p1: FighterSnapshot;
+  p2: FighterSnapshot;
+  training?: TrainingStats;
+}
+
+export interface MatchResultSummary {
+  mode: GameMode;
+  difficulty: Difficulty;
+  won: boolean;
+  winnerName: string;
+  winnerId: FighterId;
+  p1Id: FighterId;
+  p2Id: FighterId;
+  score: number;
+  roundsWon: number;
+  roundsLost: number;
+  maxCombo: number;
+  perfectRounds: number;
+  survivalWins: number;
+  arcadeCompleted: boolean;
+  stageId: StageId;
+  newHighScore: boolean;
+}
+
+export interface HighScoreEntry {
+  id: string;
+  fighterId: FighterId;
+  mode: GameMode;
+  difficulty: Difficulty;
+  score: number;
+  wins: number;
+  dateIso: string;
+}
+
+export interface GameSettings {
+  musicVolume: number;      // 0..1
+  sfxVolume: number;        // 0..1
+  muted: boolean;
+  crtEffect: boolean;
+  showTouchControls: 'auto' | 'always' | 'off';
+  touchControlScale: number;   // 0.8..1.25
+  touchControlOpacity: number; // 0.35..0.95
+  difficulty: Difficulty;
+  roundsToWin: 1 | 2 | 3;
+  survivalHealRatio: number;   // 0..1
+  showHitboxes: boolean;
+}
+
+export interface SaveData {
+  version: number;
+  selectedP1: FighterId;
+  selectedP2: FighterId;
+  selectedStage: StageId;
+  unlockedFighters: FighterId[];
+  arcadeVictories: number;
+  totalWins: number;
+  totalLosses: number;
+  bestSurvivalStreak: number;
+  highScores: HighScoreEntry[];
+  settings: GameSettings;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}

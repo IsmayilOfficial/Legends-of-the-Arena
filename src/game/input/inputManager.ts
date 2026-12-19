@@ -1,0 +1,218 @@
+import type { InputFrame } from '../types';
+
+export function createEmptyInput(): InputFrame {
+  return {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    block: false,
+    run: false,
+    punch: false,
+    lightKick: false,
+    heavyKick: false,
+    special: false,
+    jumpPressed: false,
+    punchPressed: false,
+    lightKickPressed: false,
+    heavyKickPressed: false,
+    specialPressed: false,
+  };
+}
+
+export class KeyboardInputManager {
+  private held = new Set<string>();
+  private justPressed = new Set<string>();
+  private boundKeyDown: (e: KeyboardEvent) => void;
+  private boundKeyUp: (e: KeyboardEvent) => void;
+  private boundBlur: () => void;
+
+  constructor() {
+    this.boundKeyDown = (e) => {
+      if (
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight' ||
+        e.code === 'Space'
+      ) {
+        e.preventDefault();
+      }
+      if (!this.held.has(e.code)) {
+        this.justPressed.add(e.code);
+      }
+      this.held.add(e.code);
+    };
+
+    this.boundKeyUp = (e) => {
+      this.held.delete(e.code);
+    };
+
+    this.boundBlur = () => {
+      this.clear();
+    };
+
+    window.addEventListener('keydown', this.boundKeyDown, { passive: false });
+    window.addEventListener('keyup', this.boundKeyUp);
+    window.addEventListener('blur', this.boundBlur);
+  }
+
+  public clear(): void {
+    this.held.clear();
+    this.justPressed.clear();
+  }
+
+  public destroy(): void {
+    window.removeEventListener('keydown', this.boundKeyDown);
+    window.removeEventListener('keyup', this.boundKeyUp);
+    window.removeEventListener('blur', this.boundBlur);
+  }
+
+  private hasAny(codes: string[]): boolean {
+    return codes.some((c) => this.held.has(c));
+  }
+
+  private pressedAny(codes: string[]): boolean {
+    return codes.some((c) => this.justPressed.has(c));
+  }
+
+  public readPlayer1(singlePlayerMode: boolean): InputFrame {
+    const leftCodes = singlePlayerMode ? ['KeyA', 'ArrowLeft'] : ['KeyA'];
+    const rightCodes = singlePlayerMode ? ['KeyD', 'ArrowRight'] : ['KeyD'];
+    const upCodes = singlePlayerMode ? ['KeyW', 'ArrowUp'] : ['KeyW'];
+    const downCodes = singlePlayerMode ? ['KeyS', 'ArrowDown'] : ['KeyS'];
+    const punchCodes = singlePlayerMode ? ['KeyJ', 'KeyF', 'KeyZ'] : ['KeyF', 'KeyG'];
+    const lightKickCodes = singlePlayerMode ? ['KeyK', 'KeyG', 'KeyX'] : ['KeyH'];
+    const heavyKickCodes = singlePlayerMode ? ['KeyL', 'KeyH', 'KeyC'] : ['KeyT'];
+    const blockCodes = singlePlayerMode ? ['ShiftLeft', 'KeyI', 'Space'] : ['ShiftLeft', 'KeyR'];
+    const specialCodes = singlePlayerMode ? ['KeyU', 'KeyE', 'Enter'] : ['KeyE', 'KeyY'];
+    const runCodes = singlePlayerMode ? ['KeyQ'] : ['KeyQ'];
+
+    return {
+      left: this.hasAny(leftCodes),
+      right: this.hasAny(rightCodes),
+      up: this.hasAny(upCodes),
+      down: this.hasAny(downCodes),
+      block: this.hasAny(blockCodes),
+      run: this.hasAny(runCodes),
+      punch: this.hasAny(punchCodes),
+      lightKick: this.hasAny(lightKickCodes),
+      heavyKick: this.hasAny(heavyKickCodes),
+      special: this.hasAny(specialCodes),
+      jumpPressed: this.pressedAny(upCodes),
+      punchPressed: this.pressedAny(punchCodes),
+      lightKickPressed: this.pressedAny(lightKickCodes),
+      heavyKickPressed: this.pressedAny(heavyKickCodes),
+      specialPressed: this.pressedAny(specialCodes),
+    };
+  }
+
+  public readPlayer2(): InputFrame {
+    const leftCodes = ['ArrowLeft'];
+    const rightCodes = ['ArrowRight'];
+    const upCodes = ['ArrowUp'];
+    const downCodes = ['ArrowDown'];
+    const punchCodes = ['Numpad1', 'KeyJ'];
+    const lightKickCodes = ['Numpad2', 'KeyK'];
+    const heavyKickCodes = ['Numpad3', 'KeyL'];
+    const blockCodes = ['ShiftRight', 'KeyM', 'Numpad0'];
+    const specialCodes = ['KeyU', 'Numpad4', 'Slash'];
+    const runCodes = ['KeyI'];
+
+    return {
+      left: this.hasAny(leftCodes),
+      right: this.hasAny(rightCodes),
+      up: this.hasAny(upCodes),
+      down: this.hasAny(downCodes),
+      block: this.hasAny(blockCodes),
+      run: this.hasAny(runCodes),
+      punch: this.hasAny(punchCodes),
+      lightKick: this.hasAny(lightKickCodes),
+      heavyKick: this.hasAny(heavyKickCodes),
+      special: this.hasAny(specialCodes),
+      jumpPressed: this.pressedAny(upCodes),
+      punchPressed: this.pressedAny(punchCodes),
+      lightKickPressed: this.pressedAny(lightKickCodes),
+      heavyKickPressed: this.pressedAny(heavyKickCodes),
+      specialPressed: this.pressedAny(specialCodes),
+    };
+  }
+
+  public endFrame(): void {
+    this.justPressed.clear();
+  }
+}
+
+export class VirtualTouchInputStore {
+  public p1 = createEmptyInput();
+  public p2 = createEmptyInput();
+
+  public setDirection(player: 1 | 2, dx: number, dy: number): void {
+    const target = player === 1 ? this.p1 : this.p2;
+    const prevUp = target.up;
+    target.left = dx < -0.28;
+    target.right = dx > 0.28;
+    target.up = dy < -0.35;
+    target.down = dy > 0.35;
+    if (target.up && !prevUp) {
+      target.jumpPressed = true;
+    }
+  }
+
+  public setAction(
+    player: 1 | 2,
+    action: 'punch' | 'lightKick' | 'heavyKick' | 'block' | 'special',
+    active: boolean,
+  ): void {
+    const target = player === 1 ? this.p1 : this.p2;
+    if (action === 'block') {
+      target.block = active;
+      return;
+    }
+    if (active && !target[action]) {
+      if (action === 'punch') target.punchPressed = true;
+      if (action === 'lightKick') target.lightKickPressed = true;
+      if (action === 'heavyKick') target.heavyKickPressed = true;
+      if (action === 'special') target.specialPressed = true;
+    }
+    target[action] = active;
+  }
+
+  public clearAll(): void {
+    this.p1 = createEmptyInput();
+    this.p2 = createEmptyInput();
+  }
+
+  public consumeEdges(player: 1 | 2): InputFrame {
+    const t = player === 1 ? this.p1 : this.p2;
+    const snap = { ...t };
+    t.jumpPressed = false;
+    t.punchPressed = false;
+    t.lightKickPressed = false;
+    t.heavyKickPressed = false;
+    t.specialPressed = false;
+    return snap;
+  }
+}
+
+export function mergeInputs(a: InputFrame, b: InputFrame): InputFrame {
+  return {
+    left: a.left || b.left,
+    right: a.right || b.right,
+    up: a.up || b.up,
+    down: a.down || b.down,
+    block: a.block || b.block,
+    run: a.run || b.run,
+    punch: a.punch || b.punch,
+    lightKick: a.lightKick || b.lightKick,
+    heavyKick: a.heavyKick || b.heavyKick,
+    special: a.special || b.special,
+    jumpPressed: a.jumpPressed || b.jumpPressed,
+    punchPressed: a.punchPressed || b.punchPressed,
+    lightKickPressed: a.lightKickPressed || b.lightKickPressed,
+    heavyKickPressed: a.heavyKickPressed || b.heavyKickPressed,
+    specialPressed: a.specialPressed || b.specialPressed,
+  };
+}
+
+export const virtualTouchInput = new VirtualTouchInputStore();

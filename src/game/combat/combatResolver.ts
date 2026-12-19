@@ -1,0 +1,200 @@
+import {
+  ATTACK_FRAME_DATA,
+  COMBO_SCORE_MULTIPLIER,
+  MAX_ENERGY,
+} from '../config/constants';
+import type { AttackKind, InputFrame } from '../types';
+import { getFighterHitbox, getFighterHurtbox, rectsOverlap } from './hitbox';
+import { isActivelyGuarding, type FighterEntity } from './stateMachine';
+
+export interface HitResolutionEvent {
+  attacker: FighterEntity;
+  defender: FighterEntity;
+  kind: AttackKind;
+  label: string;
+  damage: number;
+  blocked: boolean;
+  hitX: number;
+  hitY: number;
+  hitstop: number;
+  shakeIntensity: number;
+  comboCount: number;
+  isKo: boolean;
+}
+
+export function computeDamage(
+  attacker: FighterEntity,
+  defender: FighterEntity,
+  baseDamage: number,
+  comboCount: number,
+): number {
+  const powerMult = 0.8 + attacker.config.stats.power * 0.04;
+  const defenseMult = 1.15 - defender.config.stats.defense * 0.03;
+  // Classic combo scaling so long chains feel strong but fair
+  const scaling = Math.max(0.55, 1 - Math.max(0, comboCount - 1) * 0.08);
+  return Math.max(2, Math.round(baseDamage * powerMult * defenseMult * scaling));
+}
+
+export function applyHitToDefender(
+  attacker: FighterEntity,
+  defender: FighterEntity,
+  defenderInput: InputFrame,
+  kind: AttackKind,
+  hitX: number,
+  hitY: number,
+  customLabel?: string,
+  damageMultiplier = 1,
+): HitResolutionEvent {
+  const data = ATTACK_FRAME_DATA[kind];
+  const blocked = isActivelyGuarding(defender, defenderInput, data.hitHeight);
+
+  if (blocked) {
+    const chip = Math.max(1, Math.round(data.chipDamage * damageMultiplier));
+    defender.hp = Math.max(1, defender.hp - chip);
+    defender.energy = Math.min(MAX_ENERGY, defender.energy + data.energyGainDefender);
+    attacker.energy = Math.min(MAX_ENERGY, attacker.energy + Math.round(data.energyGainAttacker * 0.5));
+    defender.vx = attacker.facing * data.knockbackX * 0.55;
+    defender.state = 'block';
+    defender.stateTimer = 0;
+    defender.stunDuration = data.blockstun;
+    attacker.score += Math.round(data.scoreValue * 0.25);
+
+    return {
+      attacker,
+      defender,
+      kind,
+      label: customLabel ?? data.label,
+      damage: chip,
+      blocked: true,
+      hitX,
+      hitY,
+      hitstop: data.hitstop * 0.72,
+      shakeIntensity: data.shakeIntensity * 0.45,
+      comboCount: attacker.comboCount,
+      isKo: false,
+    };
+  }
+
+  // Clean hit connects
+  attacker.comboCount = attacker.comboTimer > 0 ? attacker.comboCount + 1 : 1;
+  attacker.comboTimer = 1.65;
+  attacker.maxCombo = Math.max(attacker.maxCombo, attacker.comboCount);
+
+  const damage = computeDamage(
+    attacker,
+    defender,
+    data.damage * damageMultiplier,
+    attacker.comboCount,
+  );
+  attacker.comboDamage += damage;
+
+  defender.hp = Math.max(0, defender.hp - damage);
+  defender.hitFlashTimer = 0.14;
+  defender.squashX = 0.88;
+  defender.squashY = 1.12;
+  defender.vx = attacker.facing * data.knockbackX;
+
+  attacker.energy = Math.min(MAX_ENERGY, attacker.energy + data.energyGainAttacker);
+  defender.energy = Math.min(MAX_ENERGY, defender.energy + data.energyGainDefender);
+
+  const comboBonus = (attacker.comboCount - 1) * COMBO_SCORE_MULTIPLIER;
+  attacker.score += data.scoreValue + comboBonus;
+
+  const isKo = defender.hp <= 0;
+
+  if (isKo || data.causesKnockdown) {
+    defender.state = isKo ? 'defeat' : 'knockdown';
+    defender.stateTimer = 0;
+    defender.stunDuration = isKo ? 2.5 : 0.72;
+    defender.vy = data.knockbackY !== 0 ? data.knockbackY : -320;
+    defender.grounded = false;
+  } else {
+    defender.state = 'hitstun';
+    defender.stateTimer = 0;
+    defender.stunDuration = data.hitstun;
+  }
+
+  defender.activeAttack = null;
+  defender.attackHasHit = false;
+
+  return {
+    attacker,
+    defender,
+    kind,
+    label: customLabel ?? data.label,
+    damage,
+    blocked: false,
+    hitX,
+    hitY,
+    hitstop: isKo ? 0.14 : data.hitstop,
+    shakeIntensity: isKo ? 0.022 : data.shakeIntensity,
+    comboCount: attacker.comboCount,
+    isKo,
+  };
+}
+
+export function resolveMeleeExchange(
+  p1: FighterEntity,
+  p2: FighterEntity,
+  p1Input: InputFrame,
+  p2Input: InputFrame,
+): HitResolutionEvent[] {
+  const events: HitResolutionEvent[] = [];
+
+  const p1Hit = !p1.attackHasHit && p1.activeAttack ? getFighterHitbox(p1) : null;
+  const p2Hit = !p2.attackHasHit && p2.activeAttack ? getFighterHitbox(p2) : null;
+
+  const p1Hurt = getFighterHurtbox(p1);
+  const p2Hurt = getFighterHurtbox(p2);
+
+  if (p1Hit && p1.activeAttack && p2.invulnerableTimer <= 0 && rectsOverlap(p1Hit, p2Hurt)) {
+    p1.attackHasHit = true;
+    const hitX = (Math.max(p1Hit.x, p2Hurt.x) + Math.min(p1Hit.x + p1Hit.width, p2Hurt.x + p2Hurt.width)) / 2;
+    const hitY = (Math.max(p1Hit.y, p2Hurt.y) + Math.min(p1Hit.y + p1Hit.height, p2Hurt.y + p2Hurt.height)) / 2;
+    events.push(
+      applyHitToDefender(
+        p1,
+        p2,
+        p2Input,
+        p1.activeAttack,
+        hitX,
+        hitY,
+        p1.activeAttack === 'special' ? p1.config.specialName : undefined,
+      ),
+    );
+  }
+
+  if (p2Hit && p2.activeAttack && p1.invulnerableTimer <= 0 && rectsOverlap(p2Hit, p1Hurt)) {
+    p2.attackHasHit = true;
+    const hitX = (Math.max(p2Hit.x, p1Hurt.x) + Math.min(p2Hit.x + p2Hit.width, p1Hurt.x + p1Hurt.width)) / 2;
+    const hitY = (Math.max(p2Hit.y, p1Hurt.y) + Math.min(p2Hit.y + p2Hit.height, p1Hurt.y + p1Hurt.height)) / 2;
+    events.push(
+      applyHitToDefender(
+        p2,
+        p1,
+        p1Input,
+        p2.activeAttack,
+        hitX,
+        hitY,
+        p2.activeAttack === 'special' ? p2.config.specialName : undefined,
+      ),
+    );
+  }
+
+  return events;
+}
+
+export function resolvePushboxSeparation(p1: FighterEntity, p2: FighterEntity): void {
+  const minDistance = (p1.config.widthScale + p2.config.widthScale) * 32;
+  const verticalOverlap = Math.abs(p1.y - p2.y) < 115;
+  if (!verticalOverlap) return;
+
+  const dx = p2.x - p1.x;
+  const absDx = Math.abs(dx);
+  if (absDx < minDistance) {
+    const overlap = (minDistance - absDx) * 0.5;
+    const dir = dx >= 0 ? 1 : -1;
+    p1.x -= dir * overlap;
+    p2.x += dir * overlap;
+  }
+}

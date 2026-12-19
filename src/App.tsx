@@ -1,0 +1,569 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { buildArcadeLadder, FIGHTER_ROSTER, getFighterById } from './data/characters/roster';
+import { STAGE_LIST } from './data/stages/stages';
+import { arcadeAudio } from './game/audio/audioEngine';
+import { ArenaGameController } from './game/systems/gameController';
+import type { BattleLaunchConfig } from './game/scenes/BattleScene';
+import type {
+  AppScreen,
+  Difficulty,
+  FighterId,
+  GameMode,
+  GameSettings,
+  HudSnapshot,
+  MatchResultSummary,
+  SaveData,
+  StageId,
+  TrainingStats,
+} from './game/types';
+import {
+  attachHardwareBackHandler,
+  isTouchCapableDevice,
+} from './platform/mobile/capacitor';
+import {
+  loadSaveData,
+  persistSaveData,
+  recordHighScore,
+  resetSaveData,
+} from './storage/saveSystem';
+import { BattleHud } from './ui/components/BattleHud';
+import { CrtOverlay } from './ui/components/CrtOverlay';
+import { VirtualControls } from './ui/components/VirtualControls';
+import { CharacterSelectScreen } from './ui/screens/CharacterSelectScreen';
+import { HighScoresScreen } from './ui/screens/HighScoresScreen';
+import { LoadingScreen } from './ui/screens/LoadingScreen';
+import { MainMenuScreen } from './ui/screens/MainMenuScreen';
+import { PauseModal } from './ui/screens/PauseModal';
+import { ResultModal } from './ui/screens/ResultModal';
+import { SettingsScreen } from './ui/screens/SettingsScreen';
+import { StageSelectScreen } from './ui/screens/StageSelectScreen';
+
+export default function App() {
+  const [save, setSave] = useState<SaveData>(() => loadSaveData());
+  const [screen, setScreen] = useState<AppScreen>('loading');
+  const [returnScreenFromSettings, setReturnScreenFromSettings] = useState<AppScreen>('menu');
+  const [mode, setMode] = useState<GameMode>('arcade');
+  const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [result, setResult] = useState<MatchResultSummary | null>(null);
+
+  // Progression state for Arcade & Survival
+  const [arcadeLadder, setArcadeLadder] = useState<FighterId[]>([]);
+  const [arcadeStageIndex, setArcadeStageIndex] = useState(0);
+  const [survivalWins, setSurvivalWins] = useState(0);
+  const [carryScore, setCarryScore] = useState(0);
+  const [carryHp, setCarryHp] = useState<number | undefined>(undefined);
+  const [activeMatchKey, setActiveMatchKey] = useState(0);
+  const [battleOpponentId, setBattleOpponentId] = useState<FighterId>('akira');
+  const [battleStageId, setBattleStageId] = useState<StageId>('waterfall_forest');
+
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<ArenaGameController | null>(null);
+  const isTouch = isTouchCapableDevice();
+
+  // Keep audio engine synced with settings
+  useEffect(() => {
+    arcadeAudio.configure(
+      save.settings.musicVolume,
+      save.settings.sfxVolume,
+      save.settings.muted,
+    );
+  }, [save.settings.musicVolume, save.settings.sfxVolume, save.settings.muted]);
+
+  // Persist save changes
+  const updateSave = useCallback((updater: (prev: SaveData) => SaveData) => {
+    setSave((prev) => {
+      const next = updater(prev);
+      persistSaveData(next);
+      return next;
+    });
+  }, []);
+
+  const updateSettings = useCallback(
+    (patch: Partial<GameSettings>) => {
+      updateSave((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...patch },
+      }));
+      if (patch.showHitboxes !== undefined) {
+        controllerRef.current?.setShowHitboxes(patch.showHitboxes);
+      }
+    },
+    [updateSave],
+  );
+
+  const toggleMute = useCallback(() => {
+    arcadeAudio.unlock();
+    updateSettings({ muted: !save.settings.muted });
+  }, [save.settings.muted, updateSettings]);
+
+  const stopBattle = useCallback(() => {
+    arcadeAudio.stopMusic();
+    controllerRef.current?.destroy();
+    controllerRef.current = null;
+    setHud(null);
+    setPaused(false);
+    setResult(null);
+  }, []);
+
+  const handleMatchEnd = useCallback(
+    (summary: MatchResultSummary) => {
+      const isTrackedMode = summary.mode === 'arcade' || summary.mode === 'survival';
+      let isNewBest = false;
+
+      if (summary.mode !== 'training') {
+        updateSave((prev) => {
+          let next: SaveData = {
+            ...prev,
+            totalWins: prev.totalWins + (summary.won ? 1 : 0),
+            totalLosses: prev.totalLosses + (summary.won ? 0 : 1),
+            arcadeVictories: prev.arcadeVictories + (summary.arcadeCompleted ? 1 : 0),
+            bestSurvivalStreak: Math.max(prev.bestSurvivalStreak, summary.survivalWins),
+          };
+          if (isTrackedMode && summary.score > 0) {
+            const scored = recordHighScore(next, {
+              fighterId: summary.p1Id,
+              mode: summary.mode,
+              difficulty: summary.difficulty,
+              score: summary.score,
+              wins: summary.mode === 'survival' ? summary.survivalWins : summary.roundsWon,
+            });
+            next = scored.next;
+            isNewBest = scored.isNewBest;
+          }
+          return next;
+        });
+      }
+
+      setResult({ ...summary, newHighScore: isNewBest });
+    },
+    [updateSave],
+  );
+
+  const launchBattle = useCallback(
+    (params: {
+      mode: GameMode;
+      p1Id: FighterId;
+      p2Id: FighterId;
+      stageId: StageId;
+      arcadeIdx: number;
+      arcadeTotal: number;
+      survivalStreak: number;
+      scoreCarry: number;
+      hpCarry?: number;
+    }) => {
+      arcadeAudio.unlock();
+      setMode(params.mode);
+      setBattleOpponentId(params.p2Id);
+      setBattleStageId(params.stageId);
+      setArcadeStageIndex(params.arcadeIdx);
+      setSurvivalWins(params.survivalStreak);
+      setCarryScore(params.scoreCarry);
+      setCarryHp(params.hpCarry);
+      setResult(null);
+      setPaused(false);
+      setScreen('battle');
+      setActiveMatchKey((k) => k + 1);
+    },
+    [],
+  );
+
+  // Mount Phaser canvas whenever battle screen enters or restarts
+  useEffect(() => {
+    if (screen !== 'battle' || !canvasHostRef.current) {
+      return;
+    }
+
+    const controller = new ArenaGameController();
+    controllerRef.current = controller;
+
+    const launchConfig: BattleLaunchConfig = {
+      mode,
+      difficulty: save.settings.difficulty,
+      p1Id: save.selectedP1,
+      p2Id: battleOpponentId,
+      stageId: battleStageId,
+      roundsToWin: save.settings.roundsToWin,
+      survivalHealRatio: save.settings.survivalHealRatio,
+      showHitboxes: save.settings.showHitboxes,
+      arcadeStageIndex,
+      arcadeTotalStages: Math.max(1, arcadeLadder.length),
+      survivalWins,
+      carryScore,
+      carryP1Hp: carryHp,
+      onHudUpdate: (snapshot) => setHud(snapshot),
+      onMatchEnd: handleMatchEnd,
+    };
+
+    controller.mount(canvasHostRef.current, launchConfig);
+
+    return () => {
+      arcadeAudio.stopMusic();
+      controller.destroy();
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+      }
+    };
+  }, [
+    screen,
+    activeMatchKey,
+    // Intentionally scoped to match launch trigger keys
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ]);
+
+  // Escape key pause toggle during battle
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        if (screen === 'battle' && !result) {
+          setPaused((prev) => {
+            const next = !prev;
+            controllerRef.current?.setPaused(next);
+            return next;
+          });
+        } else if (screen === 'settings') {
+          setScreen(returnScreenFromSettings);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [screen, result, returnScreenFromSettings]);
+
+  // Android / browser hardware back handling
+  useEffect(() => {
+    return attachHardwareBackHandler(() => {
+      if (screen === 'battle' && !result) {
+        setPaused((prev) => {
+          const next = !prev;
+          controllerRef.current?.setPaused(next);
+          return next;
+        });
+        return true;
+      }
+      if (screen !== 'menu' && screen !== 'loading') {
+        stopBattle();
+        setScreen('menu');
+        return true;
+      }
+      return false;
+    });
+  }, [screen, result, stopBattle]);
+
+  const startFromStageSelect = useCallback(() => {
+    arcadeAudio.playMenuConfirm();
+    if (mode === 'arcade') {
+      const ladder = buildArcadeLadder(save.selectedP1);
+      setArcadeLadder(ladder);
+      launchBattle({
+        mode: 'arcade',
+        p1Id: save.selectedP1,
+        p2Id: ladder[0],
+        stageId: save.selectedStage,
+        arcadeIdx: 0,
+        arcadeTotal: ladder.length,
+        survivalStreak: 0,
+        scoreCarry: 0,
+      });
+    } else if (mode === 'survival') {
+      const pool = FIGHTER_ROSTER.map((f) => f.id).filter((id) => id !== save.selectedP1);
+      const firstOpp = pool[Math.floor(Math.random() * pool.length)];
+      launchBattle({
+        mode: 'survival',
+        p1Id: save.selectedP1,
+        p2Id: firstOpp,
+        stageId: save.selectedStage,
+        arcadeIdx: 0,
+        arcadeTotal: 1,
+        survivalStreak: 0,
+        scoreCarry: 0,
+      });
+    } else {
+      launchBattle({
+        mode,
+        p1Id: save.selectedP1,
+        p2Id: save.selectedP2,
+        stageId: save.selectedStage,
+        arcadeIdx: 0,
+        arcadeTotal: 1,
+        survivalStreak: 0,
+        scoreCarry: 0,
+      });
+    }
+  }, [mode, save.selectedP1, save.selectedP2, save.selectedStage, launchBattle]);
+
+  const handleQuickPlay = useCallback(() => {
+    arcadeAudio.playMenuConfirm();
+    const ladder = buildArcadeLadder(save.selectedP1);
+    setArcadeLadder(ladder);
+    launchBattle({
+      mode: 'arcade',
+      p1Id: save.selectedP1,
+      p2Id: ladder[0],
+      stageId: 'waterfall_forest',
+      arcadeIdx: 0,
+      arcadeTotal: ladder.length,
+      survivalStreak: 0,
+      scoreCarry: 0,
+    });
+  }, [save.selectedP1, launchBattle]);
+
+  const handleContinueNext = useCallback(() => {
+    if (!result) return;
+    arcadeAudio.playMenuConfirm();
+
+    if (mode === 'arcade' && arcadeStageIndex + 1 < arcadeLadder.length) {
+      const nextIdx = arcadeStageIndex + 1;
+      const nextOpp = arcadeLadder[nextIdx];
+      const nextStage = STAGE_LIST[nextIdx % STAGE_LIST.length].id;
+      launchBattle({
+        mode: 'arcade',
+        p1Id: save.selectedP1,
+        p2Id: nextOpp,
+        stageId: nextStage,
+        arcadeIdx: nextIdx,
+        arcadeTotal: arcadeLadder.length,
+        survivalStreak: 0,
+        scoreCarry: result.score,
+      });
+      return;
+    }
+
+    if (mode === 'survival') {
+      const pool = FIGHTER_ROSTER.map((f) => f.id).filter((id) => id !== save.selectedP1);
+      const nextOpp = pool[Math.floor(Math.random() * pool.length)];
+      const nextStage = STAGE_LIST[result.survivalWins % STAGE_LIST.length].id;
+      const p1Max = getFighterById(save.selectedP1).maxHp;
+      const remaining = controllerRef.current?.getP1RemainingHp() ?? p1Max;
+      const healedHp = Math.min(
+        p1Max,
+        Math.round(remaining + p1Max * save.settings.survivalHealRatio),
+      );
+      launchBattle({
+        mode: 'survival',
+        p1Id: save.selectedP1,
+        p2Id: nextOpp,
+        stageId: nextStage,
+        arcadeIdx: 0,
+        arcadeTotal: 1,
+        survivalStreak: result.survivalWins,
+        scoreCarry: result.score,
+        hpCarry: healedHp,
+      });
+    }
+  }, [
+    result,
+    mode,
+    arcadeStageIndex,
+    arcadeLadder,
+    save.selectedP1,
+    save.settings.survivalHealRatio,
+    launchBattle,
+  ]);
+
+  const handlePauseToggle = () => {
+    setPaused((prev) => {
+      const next = !prev;
+      controllerRef.current?.setPaused(next);
+      return next;
+    });
+  };
+
+  const handleRestartMatch = () => {
+    arcadeAudio.playMenuConfirm();
+    launchBattle({
+      mode,
+      p1Id: save.selectedP1,
+      p2Id: battleOpponentId,
+      stageId: battleStageId,
+      arcadeIdx: arcadeStageIndex,
+      arcadeTotal: Math.max(1, arcadeLadder.length),
+      survivalStreak: mode === 'survival' ? 0 : survivalWins,
+      scoreCarry: mode === 'survival' ? 0 : carryScore,
+    });
+  };
+
+  const showVirtualControls =
+    screen === 'battle' &&
+    !paused &&
+    !result &&
+    (save.settings.showTouchControls === 'always' ||
+      (save.settings.showTouchControls === 'auto' && isTouch));
+
+  const p1SpecialReady = hud
+    ? hud.p1.energy >= getFighterById(hud.p1.id).specialCost
+    : false;
+
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-[#0d0b10]">
+      {screen === 'loading' && <LoadingScreen onReady={() => setScreen('menu')} />}
+
+      {screen === 'menu' && (
+        <MainMenuScreen
+          muted={save.settings.muted}
+          arcadeVictories={save.arcadeVictories}
+          bestSurvivalStreak={save.bestSurvivalStreak}
+          onToggleMute={toggleMute}
+          onQuickPlay={handleQuickPlay}
+          onSelectMode={(selectedMode) => {
+            arcadeAudio.playMenuClick();
+            setMode(selectedMode);
+            setScreen('character_select');
+          }}
+          onOpenCharacters={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('character_select');
+          }}
+          onOpenSettings={() => {
+            arcadeAudio.playMenuClick();
+            setReturnScreenFromSettings('menu');
+            setScreen('settings');
+          }}
+          onOpenHighScores={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('high_scores');
+          }}
+        />
+      )}
+
+      {screen === 'character_select' && (
+        <CharacterSelectScreen
+          mode={mode}
+          p1Id={save.selectedP1}
+          p2Id={save.selectedP2}
+          difficulty={save.settings.difficulty}
+          onChangeP1={(id) => {
+            arcadeAudio.playMenuClick();
+            updateSave((prev) => ({ ...prev, selectedP1: id }));
+          }}
+          onChangeP2={(id) => {
+            arcadeAudio.playMenuClick();
+            updateSave((prev) => ({ ...prev, selectedP2: id }));
+          }}
+          onChangeDifficulty={(d: Difficulty) => {
+            arcadeAudio.playMenuClick();
+            updateSettings({ difficulty: d });
+          }}
+          onBack={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('menu');
+          }}
+          onContinue={() => {
+            arcadeAudio.playMenuConfirm();
+            setScreen('stage_select');
+          }}
+        />
+      )}
+
+      {screen === 'stage_select' && (
+        <StageSelectScreen
+          stageId={save.selectedStage}
+          onChangeStage={(id) => {
+            arcadeAudio.playMenuClick();
+            updateSave((prev) => ({ ...prev, selectedStage: id }));
+          }}
+          onBack={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('character_select');
+          }}
+          onStartFight={startFromStageSelect}
+        />
+      )}
+
+      {screen === 'settings' && (
+        <SettingsScreen
+          settings={save.settings}
+          onUpdate={updateSettings}
+          onResetSave={() => {
+            arcadeAudio.playMenuClick();
+            setSave(resetSaveData());
+          }}
+          onBack={() => {
+            arcadeAudio.playMenuClick();
+            setScreen(returnScreenFromSettings);
+            if (returnScreenFromSettings === 'battle') {
+              controllerRef.current?.setPaused(true);
+            }
+          }}
+        />
+      )}
+
+      {screen === 'high_scores' && (
+        <HighScoresScreen
+          save={save}
+          onBack={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('menu');
+          }}
+        />
+      )}
+
+      {screen === 'battle' && (
+        <div className="relative h-screen w-screen overflow-hidden bg-[#0d0b10]">
+          {/* Isolated Phaser canvas host — React state updates never recreate it */}
+          <div ref={canvasHostRef} className="h-full w-full" />
+
+          {hud && (
+            <BattleHud
+              hud={hud}
+              muted={save.settings.muted}
+              onToggleMute={toggleMute}
+              onPause={handlePauseToggle}
+              onChangeDummyBehavior={(b: TrainingStats['dummyBehavior']) => {
+                controllerRef.current?.setTrainingDummyBehavior(b);
+              }}
+              onResetTraining={() => {
+                arcadeAudio.playMenuClick();
+                controllerRef.current?.resetTrainingPositions();
+              }}
+            />
+          )}
+
+          {showVirtualControls && (
+            <VirtualControls
+              scale={save.settings.touchControlScale}
+              opacity={save.settings.touchControlOpacity}
+              specialReady={p1SpecialReady}
+            />
+          )}
+
+          {paused && !result && (
+            <PauseModal
+              onResume={handlePauseToggle}
+              onRestart={handleRestartMatch}
+              onOpenSettings={() => {
+                setReturnScreenFromSettings('battle');
+                setScreen('settings');
+              }}
+              onQuitToMenu={() => {
+                stopBattle();
+                setScreen('menu');
+              }}
+            />
+          )}
+
+          {result && (
+            <ResultModal
+              summary={result}
+              hasNextArcadeStage={
+                mode === 'arcade' && result.won && arcadeStageIndex + 1 < arcadeLadder.length
+              }
+              onContinueNext={handleContinueNext}
+              onRematch={handleRestartMatch}
+              onChangeFighter={() => {
+                stopBattle();
+                setScreen('character_select');
+              }}
+              onReturnMenu={() => {
+                stopBattle();
+                setScreen('menu');
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      <CrtOverlay enabled={save.settings.crtEffect} />
+    </div>
+  );
+}

@@ -1,0 +1,145 @@
+import type { AttackKind } from '../types';
+
+export const GAME_WIDTH = 1280;
+export const GAME_HEIGHT = 720;
+
+export const ARENA_LEFT = 86;
+export const ARENA_RIGHT = GAME_WIDTH - 86;
+export const MAX_FIGHTER_SEPARATION = 940;
+
+export const GRAVITY = 2450;
+export const MAX_DT = 0.05;
+
+export const ROUND_TIME_SECONDS = 99;
+export const MAX_ENERGY = 100;
+export const BASE_HURTBOX_WIDTH = 72;
+export const BASE_HURTBOX_HEIGHT = 178;
+export const CROUCH_HURTBOX_HEIGHT = 114;
+
+export const INPUT_BUFFER_WINDOW = 0.14;
+export const DOUBLE_TAP_WINDOW = 0.24;
+
+export interface AttackFrameData {
+  label: string;
+  startup: number;   // seconds before hitbox activates
+  active: number;    // seconds hitbox stays live
+  recovery: number;  // seconds after active ends
+  damage: number;
+  chipDamage: number;
+  knockbackX: number;
+  knockbackY: number;
+  hitstun: number;
+  blockstun: number;
+  hitstop: number;   // freeze-frame duration on connect (30-80ms)
+  energyGainAttacker: number;
+  energyGainDefender: number;
+  scoreValue: number;
+  rangeX: number;
+  offsetY: number;   // offset up from feet (negative = higher)
+  boxWidth: number;
+  boxHeight: number;
+  causesKnockdown: boolean;
+  shakeIntensity: number;
+  hitHeight: 'high' | 'mid' | 'low';
+}
+
+export const ATTACK_FRAME_DATA: Record<AttackKind, AttackFrameData> = {
+  punch: {
+    label: 'Punch',
+    startup: 0.075,
+    active: 0.095,
+    recovery: 0.15,
+    damage: 7,
+    chipDamage: 1,
+    knockbackX: 165,
+    knockbackY: 0,
+    hitstun: 0.26,
+    blockstun: 0.14,
+    hitstop: 0.036,
+    energyGainAttacker: 9,
+    energyGainDefender: 5,
+    scoreValue: 150,
+    rangeX: 98,
+    offsetY: -124,
+    boxWidth: 64,
+    boxHeight: 38,
+    causesKnockdown: false,
+    shakeIntensity: 0.004,
+    hitHeight: 'high',
+  },
+  light_kick: {
+    label: 'Light Kick',
+    startup: 0.095,
+    active: 0.11,
+    recovery: 0.18,
+    damage: 10,
+    chipDamage: 2,
+    knockbackX: 215,
+    knockbackY: 0,
+    hitstun: 0.31,
+    blockstun: 0.17,
+    hitstop: 0.044,
+    energyGainAttacker: 12,
+    energyGainDefender: 6,
+    scoreValue: 220,
+    rangeX: 112,
+    offsetY: -72,
+    boxWidth: 74,
+    boxHeight: 40,
+    causesKnockdown: false,
+    shakeIntensity: 0.006,
+    hitHeight: 'low',
+  },
+  heavy_kick: {
+    label: 'Heavy Kick',
+    startup: 0.155,
+    active: 0.125,
+    recovery: 0.29,
+    damage: 16,
+    chipDamage: 3,
+    knockbackX: 345,
+    knockbackY: -360,
+    hitstun: 0.44,
+    blockstun: 0.22,
+    hitstop: 0.068,
+    energyGainAttacker: 16,
+    energyGainDefender: 8,
+    scoreValue: 350,
+    rangeX: 126,
+    offsetY: -116,
+    boxWidth: 84,
+    boxHeight: 50,
+    causesKnockdown: true,
+    shakeIntensity: 0.011,
+    hitHeight: 'mid',
+  },
+  special: {
+    label: 'Special Attack',
+    startup: 0.16,
+    active: 0.19,
+    recovery: 0.30,
+    damage: 22,
+    chipDamage: 5,
+    knockbackX: 430,
+    knockbackY: -440,
+    hitstun: 0.56,
+    blockstun: 0.26,
+    hitstop: 0.078,
+    energyGainAttacker: 0,
+    energyGainDefender: 10,
+    scoreValue: 600,
+    rangeX: 146,
+    offsetY: -112,
+    boxWidth: 108,
+    boxHeight: 74,
+    causesKnockdown: true,
+    shakeIntensity: 0.016,
+    hitHeight: 'mid',
+  },
+};
+
+export const VICTORY_SCORE_BONUS = 1500;
+export const PERFECT_ROUND_BONUS = 2000;
+export const COMBO_SCORE_MULTIPLIER = 120;
+export const SAVE_STORAGE_KEY = 'legends_of_the_arena_save_v1';
+export const SAVE_VERSION = 1;

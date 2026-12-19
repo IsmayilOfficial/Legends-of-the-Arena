@@ -1,0 +1,663 @@
+import Phaser from 'phaser';
+import {
+  ARENA_LEFT,
+  ARENA_RIGHT,
+  ATTACK_FRAME_DATA,
+  GAME_HEIGHT,
+  GAME_WIDTH,
+  MAX_DT,
+  MAX_ENERGY,
+  PERFECT_ROUND_BONUS,
+  ROUND_TIME_SECONDS,
+  VICTORY_SCORE_BONUS,
+} from '../config/constants';
+import { getFighterById } from '../../data/characters/roster';
+import { getStageById } from '../../data/stages/stages';
+import {
+  createFighterEntity,
+  resetFighterForRound,
+  stepFighterState,
+  type FighterEntity,
+} from '../combat/stateMachine';
+import {
+  resolveMeleeExchange,
+  resolvePushboxSeparation,
+  type HitResolutionEvent,
+} from '../combat/combatResolver';
+import { getFighterHitbox, getFighterHurtbox } from '../combat/hitbox';
+import { FighterRenderer } from '../characters/fighterRenderer';
+import { ProjectileSystem } from '../characters/projectileSystem';
+import { EffectsManager } from '../effects/effectsManager';
+import { StageDecorator } from '../stages/stageDecorator';
+import { FightingAIController } from '../ai/aiController';
+import {
+  KeyboardInputManager,
+  mergeInputs,
+  virtualTouchInput,
+} from '../input/inputManager';
+import { arcadeAudio } from '../audio/audioEngine';
+import type {
+  Difficulty,
+  FighterId,
+  GameMode,
+  HudSnapshot,
+  MatchResultSummary,
+  StageConfig,
+  StageId,
+  TrainingStats,
+} from '../types';
+
+export interface BattleLaunchConfig {
+  mode: GameMode;
+  difficulty: Difficulty;
+  p1Id: FighterId;
+  p2Id: FighterId;
+  stageId: StageId;
+  roundsToWin: 1 | 2 | 3;
+  survivalHealRatio: number;
+  showHitboxes: boolean;
+  arcadeStageIndex: number;
+  arcadeTotalStages: number;
+  survivalWins: number;
+  carryScore: number;
+  carryP1Hp?: number;
+  onHudUpdate: (snapshot: HudSnapshot) => void;
+  onMatchEnd: (summary: MatchResultSummary) => void;
+}
+
+export class BattleScene extends Phaser.Scene {
+  private launch!: BattleLaunchConfig;
+  private stageConfig!: StageConfig;
+  private p1!: FighterEntity;
+  private p2!: FighterEntity;
+  private p1Renderer!: FighterRenderer;
+  private p2Renderer!: FighterRenderer;
+  private projectiles!: ProjectileSystem;
+  private effects!: EffectsManager;
+  private stageDecorator!: StageDecorator;
+  private hitboxGraphics!: Phaser.GameObjects.Graphics;
+  private keyboard!: KeyboardInputManager;
+  private ai!: FightingAIController;
+
+  private roundNumber = 1;
+  private timer = ROUND_TIME_SECONDS;
+  private phase: 'intro' | 'fight' | 'round_over' | 'match_over' = 'intro';
+  private phaseTimer = 0;
+  private hitstopTimer = 0;
+  private bannerText = 'ROUND 1';
+  private bannerSubtext = '';
+  private paused = false;
+  private winnerPlayer: 1 | 2 | 'draw' | null = null;
+  private hudEmitAccum = 0;
+  private perfectRounds = 0;
+  private roundsLost = 0;
+  private trainingStats: TrainingStats = {
+    lastHitDamage: 0,
+    lastMoveName: '—',
+    comboHits: 0,
+    comboTotalDamage: 0,
+    maxCombo: 0,
+    dummyBehavior: 'stand',
+  };
+
+  constructor() {
+    super('BattleScene');
+  }
+
+  init(data: BattleLaunchConfig): void {
+    this.launch = data;
+    this.stageConfig = getStageById(data.stageId);
+    this.roundNumber = 1;
+    this.timer = ROUND_TIME_SECONDS;
+    this.phase = 'intro';
+    this.phaseTimer = 0;
+    this.hitstopTimer = 0;
+    this.paused = false;
+    this.winnerPlayer = null;
+    this.bannerText = 'ROUND 1';
+    this.bannerSubtext = data.mode === 'training' ? 'TRAINING MODE' : '';
+    this.perfectRounds = 0;
+    this.roundsLost = 0;
+    this.trainingStats = {
+      lastHitDamage: 0,
+      lastMoveName: '—',
+      comboHits: 0,
+      comboTotalDamage: 0,
+      maxCombo: 0,
+      dummyBehavior: 'stand',
+    };
+  }
+
+  preload(): void {
+    if (!this.textures.exists(this.stageConfig.id)) {
+      this.load.image(this.stageConfig.id, this.stageConfig.imagePath);
+    }
+  }
+
+  create(): void {
+    // 1. Background artwork
+    const bg = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, this.stageConfig.id);
+    const scaleX = GAME_WIDTH / bg.width;
+    const scaleY = GAME_HEIGHT / bg.height;
+    bg.setScale(Math.max(scaleX, scaleY)).setDepth(1);
+
+    // Subtle dark gradient at very top for HUD readability without blocking stage
+    const topShade = this.add.graphics().setDepth(5);
+    topShade.fillGradientStyle(0x09080c, 0x09080c, 0x09080c, 0x09080c, 0.58, 0.58, 0, 0);
+    topShade.fillRect(0, 0, GAME_WIDTH, 130);
+
+    // 2. Stage atmospheric layer
+    this.stageDecorator = new StageDecorator(this, this.stageConfig);
+
+    // 3. Fighters
+    const p1Config = getFighterById(this.launch.p1Id);
+    const p2Config = getFighterById(this.launch.p2Id);
+    const groundY = this.stageConfig.groundY;
+
+    this.p1 = createFighterEntity(1, p1Config, 390, groundY, 1);
+    this.p2 = createFighterEntity(2, p2Config, 890, groundY, -1);
+    this.p1.score = this.launch.carryScore || 0;
+
+    if (this.launch.mode === 'survival' && this.launch.carryP1Hp !== undefined) {
+      this.p1.hp = Math.max(1, Math.min(this.p1.config.maxHp, this.launch.carryP1Hp));
+      this.p1.displayHp = this.p1.hp;
+    }
+
+    if (this.launch.mode === 'training') {
+      this.p1.energy = MAX_ENERGY;
+    }
+
+    // 4. Systems & renderers
+    this.p1Renderer = new FighterRenderer(this, 20);
+    this.p2Renderer = new FighterRenderer(this, 21);
+    this.projectiles = new ProjectileSystem(this, 14);
+    this.effects = new EffectsManager(this, 150);
+    this.hitboxGraphics = this.add.graphics().setDepth(38);
+    this.keyboard = new KeyboardInputManager();
+
+    // Progressive AI scaling in Arcade/Survival
+    const aiDiff = this.getEffectiveDifficulty();
+    this.ai = new FightingAIController(aiDiff);
+
+    // 5. Audio
+    arcadeAudio.startStageMusic(
+      this.stageConfig.musicTempoBpm,
+      this.stageConfig.musicRootHz,
+    );
+    arcadeAudio.playRoundStart();
+
+    this.events.once('shutdown', () => this.cleanup());
+    this.events.once('destroy', () => this.cleanup());
+
+    this.emitHud();
+  }
+
+  private getEffectiveDifficulty(): Difficulty {
+    if (this.launch.mode === 'arcade') {
+      if (this.launch.arcadeStageIndex === 0 && this.launch.difficulty === 'normal') {
+        return 'easy';
+      }
+      if (this.launch.arcadeStageIndex >= this.launch.arcadeTotalStages - 1) {
+        return this.launch.difficulty === 'easy' ? 'normal' : 'hard';
+      }
+    }
+    if (this.launch.mode === 'survival' && this.launch.survivalWins >= 4) {
+      return 'hard';
+    }
+    return this.launch.difficulty;
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) {
+      this.keyboard?.clear();
+      virtualTouchInput.clearAll();
+    }
+    this.emitHud();
+  }
+
+  public setShowHitboxes(show: boolean): void {
+    this.launch.showHitboxes = show;
+  }
+
+  public setTrainingDummyBehavior(behavior: TrainingStats['dummyBehavior']): void {
+    this.trainingStats.dummyBehavior = behavior;
+    this.emitHud();
+  }
+
+  public resetTrainingPositions(): void {
+    resetFighterForRound(this.p1, 390, 1, this.p1.config.maxHp);
+    resetFighterForRound(this.p2, 890, -1, this.p2.config.maxHp);
+    this.p1.energy = MAX_ENERGY;
+    this.projectiles.clear();
+    this.trainingStats.comboHits = 0;
+    this.trainingStats.comboTotalDamage = 0;
+    this.emitHud();
+  }
+
+  private cleanup(): void {
+    this.keyboard?.destroy();
+    this.p1Renderer?.destroy();
+    this.p2Renderer?.destroy();
+    this.projectiles?.destroy();
+    this.effects?.destroy();
+    this.stageDecorator?.destroy();
+    this.hitboxGraphics?.destroy();
+    virtualTouchInput.clearAll();
+  }
+
+  update(_time: number, rawDeltaMs: number): void {
+    const dt = Math.min(rawDeltaMs / 1000, MAX_DT);
+
+    // Always animate stage ambiance lightly even during pause/intro
+    if (!this.paused) {
+      this.stageDecorator.update(dt);
+    }
+
+    if (this.paused) {
+      return;
+    }
+
+    this.effects.update(dt);
+
+    // Brief 30-80ms hitstop freeze on impactful hits
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      this.renderFrame();
+      this.keyboard.endFrame();
+      return;
+    }
+
+    // Read inputs
+    const isVersus = this.launch.mode === 'versus';
+    const k1 = this.keyboard.readPlayer1(!isVersus);
+    const v1 = virtualTouchInput.consumeEdges(1);
+    const p1Input = mergeInputs(k1, v1);
+
+    const p2Input = isVersus
+      ? mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2))
+      : this.phase === 'fight'
+        ? this.ai.decide(
+            this.p2,
+            this.p1,
+            dt,
+            this.launch.mode === 'training' ? this.trainingStats.dummyBehavior : undefined,
+          )
+        : mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2));
+
+    // In intro/round_over lock direct fighting inputs
+    const combatEnabled = this.phase === 'fight';
+
+    if (this.phase === 'intro') {
+      this.phaseTimer += dt;
+      if (this.phaseTimer >= 1.1 && this.bannerText !== 'FIGHT!') {
+        this.bannerText = 'FIGHT!';
+        this.bannerSubtext = '';
+        this.effects.screenFlash(0xfde047, 0.14, 0.1);
+        this.emitHud();
+      }
+      if (this.phaseTimer >= 1.75) {
+        this.phase = 'fight';
+        this.phaseTimer = 0;
+        this.bannerText = '';
+        this.emitHud();
+      }
+    } else if (this.phase === 'fight') {
+      if (this.launch.mode !== 'training') {
+        this.timer = Math.max(0, this.timer - dt);
+      }
+
+      const stepCallbacks = {
+        onJump: (f: FighterEntity) => {
+          arcadeAudio.playJump();
+          this.effects.spawnDustPuff(f.x, f.groundY, 6);
+        },
+        onLand: (f: FighterEntity) => {
+          this.effects.spawnDustPuff(f.x, f.groundY, 8);
+        },
+        onAttackStart: (_f: FighterEntity, kind: string) => {
+          if (kind === 'special') {
+            arcadeAudio.playSpecial();
+          } else {
+            arcadeAudio.playSwing(kind === 'heavy_kick');
+          }
+        },
+        onSpecialTrigger: (f: FighterEntity) => {
+          this.handleSpecialExecution(f);
+        },
+      };
+
+      stepFighterState(this.p1, p1Input, this.p2.x, dt, combatEnabled, stepCallbacks);
+      stepFighterState(this.p2, p2Input, this.p1.x, dt, combatEnabled, stepCallbacks);
+
+      // Pushbox separation
+      resolvePushboxSeparation(this.p1, this.p2);
+      this.p1.x = Math.max(ARENA_LEFT, Math.min(ARENA_RIGHT, this.p1.x));
+      this.p2.x = Math.max(ARENA_LEFT, Math.min(ARENA_RIGHT, this.p2.x));
+
+      // Combat hits
+      const meleeEvents = resolveMeleeExchange(this.p1, this.p2, p1Input, p2Input);
+      const projEvents = this.projectiles.update(dt, this.p1, this.p2, p1Input, p2Input);
+      const allEvents = [...meleeEvents, ...projEvents];
+
+      for (const evt of allEvents) {
+        this.processHitEvent(evt);
+      }
+
+      // Training auto-refill so player can practice endlessly
+      if (this.launch.mode === 'training') {
+        if (this.p2.hp <= 1 && this.p2.state !== 'knockdown') {
+          this.p2.hp = this.p2.config.maxHp;
+          this.p2.displayHp = this.p2.hp;
+        }
+        if (this.p2.state === 'idle' && this.p2.hp < this.p2.config.maxHp && this.p1.comboTimer <= 0) {
+          this.p2.hp = Math.min(this.p2.config.maxHp, this.p2.hp + dt * 48);
+        }
+        if (this.p1.hp < this.p1.config.maxHp * 0.4) {
+          this.p1.hp = this.p1.config.maxHp;
+        }
+        this.p1.energy = Math.min(MAX_ENERGY, this.p1.energy + dt * 28);
+      } else {
+        // Check KO or Timeout
+        if (this.p1.hp <= 0 || this.p2.hp <= 0) {
+          this.handleRoundEnd(false);
+        } else if (this.timer <= 0) {
+          this.handleRoundEnd(true);
+        }
+      }
+    } else if (this.phase === 'round_over') {
+      this.phaseTimer += dt;
+      stepFighterState(this.p1, p1Input, this.p2.x, dt, false);
+      stepFighterState(this.p2, p2Input, this.p1.x, dt, false);
+
+      if (this.phaseTimer >= 2.25) {
+        const p1WonMatch = this.p1.roundsWon >= this.launch.roundsToWin;
+        const p2WonMatch = this.p2.roundsWon >= this.launch.roundsToWin;
+
+        if (p1WonMatch || p2WonMatch) {
+          this.finishMatch(p1WonMatch ? 1 : 2);
+        } else {
+          this.startNextRound();
+        }
+      }
+    } else if (this.phase === 'match_over') {
+      this.phaseTimer += dt;
+      stepFighterState(this.p1, p1Input, this.p2.x, dt, false);
+      stepFighterState(this.p2, p2Input, this.p1.x, dt, false);
+    }
+
+    this.renderFrame();
+    this.keyboard.endFrame();
+
+    this.hudEmitAccum += dt;
+    if (this.hudEmitAccum >= 0.04) {
+      this.hudEmitAccum = 0;
+      this.emitHud();
+    }
+  }
+
+  private handleSpecialExecution(f: FighterEntity): void {
+    const opp = f.player === 1 ? this.p2 : this.p1;
+    const auraColor = parseInt(f.config.palette.aura.replace('#', ''), 16);
+    this.effects.screenFlash(auraColor, 0.22, 0.14);
+    this.effects.spawnCallout(
+      f.config.specialName.toUpperCase(),
+      f.x,
+      f.y - 196,
+      f.config.palette.aura,
+      '26px',
+    );
+    this.effects.shake(0.008, 120);
+
+    if (f.config.specialKind === 'shadow_strike') {
+      // Shadow teleports cleanly behind opponent
+      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, 18, false);
+      const targetOffset = opp.facing * -96;
+      f.x = Math.max(ARENA_LEFT + 30, Math.min(ARENA_RIGHT - 30, opp.x + targetOffset));
+      f.facing = opp.x >= f.x ? 1 : -1;
+      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, 20, false);
+    } else if (f.config.specialKind === 'crescent_kick') {
+      f.vy = -660;
+      f.grounded = false;
+      f.vx = f.facing * 240;
+      this.projectiles.spawnFromFighter(f);
+    } else if (f.config.specialKind === 'bear_lariat') {
+      f.vx = f.facing * 520;
+    } else {
+      // Projectile-based specials (Kairo, Bruno, Akira, Ryuzen, Blaze)
+      this.projectiles.spawnFromFighter(f);
+    }
+  }
+
+  private processHitEvent(evt: HitResolutionEvent): void {
+    const auraColor = parseInt(evt.attacker.config.palette.aura.replace('#', ''), 16);
+
+    if (evt.blocked) {
+      arcadeAudio.playBlock();
+      this.effects.spawnHitSparks(evt.hitX, evt.hitY, 0x7dd3fc, 10, true);
+      this.effects.spawnCallout('BLOCK', evt.hitX, evt.hitY - 26, '#bae6fd', '22px');
+    } else {
+      arcadeAudio.playHit(evt.kind === 'heavy_kick' || evt.kind === 'special' || evt.isKo);
+      this.effects.spawnHitSparks(
+        evt.hitX,
+        evt.hitY,
+        evt.kind === 'special' ? auraColor : 0xfbbf24,
+        evt.kind === 'special' ? 26 : evt.kind === 'heavy_kick' ? 20 : 14,
+        false,
+      );
+      if (evt.kind === 'special' || evt.kind === 'heavy_kick') {
+        this.effects.screenFlash(evt.kind === 'special' ? auraColor : 0xffffff, 0.2, 0.1);
+      }
+      const label =
+        evt.comboCount >= 2 ? `${evt.comboCount} HIT · -${evt.damage}` : `-${evt.damage}`;
+      this.effects.spawnCallout(
+        label,
+        evt.hitX,
+        evt.hitY - 30,
+        evt.kind === 'special' ? evt.attacker.config.palette.aura : '#fde047',
+        evt.comboCount >= 3 ? '34px' : '26px',
+      );
+    }
+
+    this.hitstopTimer = Math.max(this.hitstopTimer, evt.hitstop);
+    this.effects.shake(evt.shakeIntensity, evt.isKo ? 280 : 120);
+
+    if (this.launch.mode === 'training' && evt.attacker.player === 1) {
+      this.trainingStats.lastHitDamage = evt.damage;
+      this.trainingStats.lastMoveName = evt.blocked
+        ? `${evt.label} (Blocked)`
+        : evt.label || ATTACK_FRAME_DATA[evt.kind].label;
+      this.trainingStats.comboHits = evt.attacker.comboCount;
+      this.trainingStats.comboTotalDamage = evt.attacker.comboDamage;
+      this.trainingStats.maxCombo = Math.max(this.trainingStats.maxCombo, evt.attacker.comboCount);
+    }
+  }
+
+  private handleRoundEnd(timeout: boolean): void {
+    this.phase = 'round_over';
+    this.phaseTimer = 0;
+
+    let roundWinner: 1 | 2 | 'draw' = 'draw';
+    if (this.p1.hp > this.p2.hp) roundWinner = 1;
+    else if (this.p2.hp > this.p1.hp) roundWinner = 2;
+
+    if (roundWinner === 1) {
+      this.p1.roundsWon++;
+      this.p1.score += VICTORY_SCORE_BONUS;
+      this.p1.state = 'victory';
+      this.p1.stateTimer = 0;
+      this.p2.state = 'defeat';
+      this.p2.stateTimer = 0;
+      if (this.p1.hp >= this.p1.config.maxHp) {
+        this.perfectRounds++;
+        this.p1.score += PERFECT_ROUND_BONUS;
+        this.bannerSubtext = 'PERFECT!';
+      } else {
+        this.bannerSubtext = `${this.p1.config.name.toUpperCase()} WINS`;
+      }
+      this.bannerText = timeout ? 'TIME OVER' : 'K.O.!';
+      arcadeAudio.playKo();
+    } else if (roundWinner === 2) {
+      this.p2.roundsWon++;
+      this.roundsLost++;
+      this.p2.state = 'victory';
+      this.p2.stateTimer = 0;
+      this.p1.state = 'defeat';
+      this.p1.stateTimer = 0;
+      this.bannerText = timeout ? 'TIME OVER' : 'K.O.!';
+      this.bannerSubtext = `${this.p2.config.name.toUpperCase()} WINS`;
+      arcadeAudio.playKo();
+    } else {
+      this.bannerText = 'DRAW';
+      this.bannerSubtext = 'DOUBLE K.O.';
+      arcadeAudio.playKo();
+    }
+
+    this.effects.screenFlash(0xffffff, 0.35, 0.18);
+    this.effects.shake(0.018, 280);
+    this.emitHud();
+  }
+
+  private startNextRound(): void {
+    this.roundNumber++;
+    this.timer = ROUND_TIME_SECONDS;
+    this.phase = 'intro';
+    this.phaseTimer = 0;
+    this.bannerText = `ROUND ${this.roundNumber}`;
+    this.bannerSubtext = '';
+    this.projectiles.clear();
+    this.ai.reset();
+    resetFighterForRound(this.p1, 390, 1);
+    resetFighterForRound(this.p2, 890, -1);
+    arcadeAudio.playRoundStart();
+    this.emitHud();
+  }
+
+  private finishMatch(winner: 1 | 2): void {
+    this.phase = 'match_over';
+    this.phaseTimer = 0;
+    this.winnerPlayer = winner;
+
+    if (winner === 1) {
+      arcadeAudio.playVictory();
+    } else {
+      arcadeAudio.playDefeat();
+    }
+
+    const arcadeCompleted =
+      this.launch.mode === 'arcade' &&
+      winner === 1 &&
+      this.launch.arcadeStageIndex >= this.launch.arcadeTotalStages - 1;
+
+    const summary: MatchResultSummary = {
+      mode: this.launch.mode,
+      difficulty: this.launch.difficulty,
+      won: winner === 1,
+      winnerName: winner === 1 ? this.p1.config.name : this.p2.config.name,
+      winnerId: winner === 1 ? this.p1.config.id : this.p2.config.id,
+      p1Id: this.p1.config.id,
+      p2Id: this.p2.config.id,
+      score: Math.round(this.p1.score),
+      roundsWon: this.p1.roundsWon,
+      roundsLost: this.roundsLost,
+      maxCombo: this.p1.maxCombo,
+      perfectRounds: this.perfectRounds,
+      survivalWins:
+        this.launch.mode === 'survival'
+          ? winner === 1
+            ? this.launch.survivalWins + 1
+            : this.launch.survivalWins
+          : 0,
+      arcadeCompleted,
+      stageId: this.stageConfig.id,
+      newHighScore: false,
+    };
+
+    this.emitHud();
+    this.launch.onMatchEnd(summary);
+  }
+
+  public getP1RemainingHp(): number {
+    return this.p1?.hp ?? 100;
+  }
+
+  private renderFrame(): void {
+    const showTags = this.launch.mode === 'versus';
+    this.p1Renderer.render(this.p1, this.stageConfig.shadowAlpha, showTags);
+    this.p2Renderer.render(this.p2, this.stageConfig.shadowAlpha, showTags);
+
+    this.hitboxGraphics.clear();
+    if (this.launch.showHitboxes) {
+      const h1 = getFighterHurtbox(this.p1);
+      const h2 = getFighterHurtbox(this.p2);
+      this.hitboxGraphics.lineStyle(2, 0x22c55e, 0.85);
+      this.hitboxGraphics.strokeRect(h1.x, h1.y, h1.width, h1.height);
+      this.hitboxGraphics.strokeRect(h2.x, h2.y, h2.width, h2.height);
+
+      const a1 = getFighterHitbox(this.p1);
+      const a2 = getFighterHitbox(this.p2);
+      this.hitboxGraphics.fillStyle(0xef4444, 0.25);
+      this.hitboxGraphics.lineStyle(2, 0xef4444, 0.95);
+      if (a1) {
+        this.hitboxGraphics.fillRect(a1.x, a1.y, a1.width, a1.height);
+        this.hitboxGraphics.strokeRect(a1.x, a1.y, a1.width, a1.height);
+      }
+      if (a2) {
+        this.hitboxGraphics.fillRect(a2.x, a2.y, a2.width, a2.height);
+        this.hitboxGraphics.strokeRect(a2.x, a2.y, a2.width, a2.height);
+      }
+    }
+  }
+
+  private emitHud(): void {
+    const snapshot: HudSnapshot = {
+      mode: this.launch.mode,
+      difficulty: this.getEffectiveDifficulty(),
+      stageId: this.stageConfig.id,
+      stageName: this.stageConfig.name,
+      roundNumber: this.roundNumber,
+      roundsToWin: this.launch.roundsToWin,
+      timer: Math.ceil(this.timer),
+      phase: this.phase,
+      bannerText: this.bannerText,
+      bannerSubtext: this.bannerSubtext,
+      paused: this.paused,
+      winnerPlayer: this.winnerPlayer,
+      arcadeStageIndex: this.launch.arcadeStageIndex,
+      arcadeTotalStages: this.launch.arcadeTotalStages,
+      survivalWins: this.launch.survivalWins,
+      p1: {
+        id: this.p1.config.id,
+        name: this.p1.config.name,
+        hp: Math.ceil(this.p1.hp),
+        maxHp: this.p1.config.maxHp,
+        displayHp: Math.ceil(this.p1.displayHp),
+        energy: Math.floor(this.p1.energy),
+        maxEnergy: MAX_ENERGY,
+        score: Math.round(this.p1.score),
+        roundsWon: this.p1.roundsWon,
+        comboCount: this.p1.comboCount,
+        comboDamage: this.p1.comboDamage,
+        state: this.p1.state,
+        isBlocking: this.p1.state === 'block',
+      },
+      p2: {
+        id: this.p2.config.id,
+        name: this.p2.config.name,
+        hp: Math.ceil(this.p2.hp),
+        maxHp: this.p2.config.maxHp,
+        displayHp: Math.ceil(this.p2.displayHp),
+        energy: Math.floor(this.p2.energy),
+        maxEnergy: MAX_ENERGY,
+        score: Math.round(this.p2.score),
+        roundsWon: this.p2.roundsWon,
+        comboCount: this.p2.comboCount,
+        comboDamage: this.p2.comboDamage,
+        state: this.p2.state,
+        isBlocking: this.p2.state === 'block',
+      },
+      training: this.launch.mode === 'training' ? { ...this.trainingStats } : undefined,
+    };
+    this.launch.onHudUpdate(snapshot);
+  }
+}

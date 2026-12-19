@@ -1,0 +1,513 @@
+import {
+  ARENA_LEFT,
+  ARENA_RIGHT,
+  ATTACK_FRAME_DATA,
+  GRAVITY,
+  INPUT_BUFFER_WINDOW,
+  MAX_ENERGY,
+} from '../config/constants';
+import type { AttackKind, FighterConfig, FighterPoseState, InputFrame } from '../types';
+
+export interface FighterEntity {
+  player: 1 | 2;
+  config: FighterConfig;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  grounded: boolean;
+  groundY: number;
+
+  hp: number;
+  displayHp: number;
+  energy: number;
+  score: number;
+  roundsWon: number;
+
+  state: FighterPoseState;
+  stateTimer: number;
+  stunDuration: number;
+  activeAttack: AttackKind | null;
+  attackHasHit: boolean;
+  specialSpawned: boolean;
+
+  comboCount: number;
+  comboDamage: number;
+  comboTimer: number;
+  maxCombo: number;
+
+  hitFlashTimer: number;
+  squashX: number;
+  squashY: number;
+  invulnerableTimer: number;
+  animTime: number;
+
+  bufferedAttack: AttackKind | null;
+  bufferedTimer: number;
+  jumpBufferTimer: number;
+}
+
+export function createFighterEntity(
+  player: 1 | 2,
+  config: FighterConfig,
+  spawnX: number,
+  groundY: number,
+  facing: 1 | -1,
+): FighterEntity {
+  return {
+    player,
+    config,
+    x: spawnX,
+    y: groundY,
+    vx: 0,
+    vy: 0,
+    facing,
+    grounded: true,
+    groundY,
+    hp: config.maxHp,
+    displayHp: config.maxHp,
+    energy: 30,
+    score: 0,
+    roundsWon: 0,
+    state: 'idle',
+    stateTimer: 0,
+    stunDuration: 0,
+    activeAttack: null,
+    attackHasHit: false,
+    specialSpawned: false,
+    comboCount: 0,
+    comboDamage: 0,
+    comboTimer: 0,
+    maxCombo: 0,
+    hitFlashTimer: 0,
+    squashX: 1,
+    squashY: 1,
+    invulnerableTimer: 0,
+    animTime: player === 1 ? 0 : 1.7,
+    bufferedAttack: null,
+    bufferedTimer: 0,
+    jumpBufferTimer: 0,
+  };
+}
+
+export function resetFighterForRound(
+  f: FighterEntity,
+  spawnX: number,
+  facing: 1 | -1,
+  hpOverride?: number,
+): void {
+  f.x = spawnX;
+  f.y = f.groundY;
+  f.vx = 0;
+  f.vy = 0;
+  f.facing = facing;
+  f.grounded = true;
+  f.hp = hpOverride !== undefined ? Math.max(1, Math.min(f.config.maxHp, hpOverride)) : f.config.maxHp;
+  f.displayHp = f.hp;
+  f.energy = Math.max(30, f.energy * 0.5);
+  f.state = 'idle';
+  f.stateTimer = 0;
+  f.stunDuration = 0;
+  f.activeAttack = null;
+  f.attackHasHit = false;
+  f.specialSpawned = false;
+  f.comboCount = 0;
+  f.comboDamage = 0;
+  f.comboTimer = 0;
+  f.hitFlashTimer = 0;
+  f.squashX = 1;
+  f.squashY = 1;
+  f.invulnerableTimer = 0;
+  f.bufferedAttack = null;
+  f.bufferedTimer = 0;
+  f.jumpBufferTimer = 0;
+}
+
+export function isAttackState(state: FighterPoseState): boolean {
+  return (
+    state === 'punch' ||
+    state === 'light_kick' ||
+    state === 'heavy_kick' ||
+    state === 'special'
+  );
+}
+
+export function canStartAction(state: FighterPoseState): boolean {
+  return (
+    state === 'idle' ||
+    state === 'walk_forward' ||
+    state === 'walk_back' ||
+    state === 'run' ||
+    state === 'crouch' ||
+    state === 'block'
+  );
+}
+
+export function canCancelIntoSpecial(f: FighterEntity): boolean {
+  if (!isAttackState(f.state) || !f.activeAttack || f.activeAttack === 'special') return false;
+  if (!f.attackHasHit) return false;
+  const data = ATTACK_FRAME_DATA[f.activeAttack];
+  return f.stateTimer >= data.startup;
+}
+
+export function canCancelNormalCombo(f: FighterEntity, next: AttackKind): boolean {
+  if (!f.attackHasHit || !f.activeAttack) return false;
+  const data = ATTACK_FRAME_DATA[f.activeAttack];
+  if (f.stateTimer < data.startup + data.active * 0.5) return false;
+  if (f.activeAttack === 'punch' && (next === 'light_kick' || next === 'heavy_kick')) return true;
+  if (f.activeAttack === 'light_kick' && next === 'heavy_kick') return true;
+  return false;
+}
+
+export interface StepFighterCallbacks {
+  onJump?: (f: FighterEntity) => void;
+  onAttackStart?: (f: FighterEntity, kind: AttackKind) => void;
+  onSpecialTrigger?: (f: FighterEntity) => void;
+  onLand?: (f: FighterEntity) => void;
+}
+
+export function stepFighterState(
+  f: FighterEntity,
+  input: InputFrame,
+  opponentX: number,
+  dt: number,
+  combatEnabled: boolean,
+  callbacks: StepFighterCallbacks = {},
+): void {
+  f.animTime += dt;
+  f.stateTimer += dt;
+  f.hitFlashTimer = Math.max(0, f.hitFlashTimer - dt);
+  f.invulnerableTimer = Math.max(0, f.invulnerableTimer - dt);
+
+  // Relax squash/stretch smoothly back to 1
+  const relax = Math.min(1, dt * 15);
+  f.squashX += (1 - f.squashX) * relax;
+  f.squashY += (1 - f.squashY) * relax;
+
+  // Smooth trailing damage bar
+  if (f.displayHp > f.hp) {
+    f.displayHp = Math.max(f.hp, f.displayHp - dt * 36);
+  } else {
+    f.displayHp = f.hp;
+  }
+
+  // Decay combo readout after idle grace period
+  if (f.comboTimer > 0) {
+    f.comboTimer -= dt;
+    if (f.comboTimer <= 0) {
+      f.comboCount = 0;
+      f.comboDamage = 0;
+    }
+  }
+
+  // Update input buffers
+  if (f.bufferedTimer > 0) {
+    f.bufferedTimer -= dt;
+    if (f.bufferedTimer <= 0) f.bufferedAttack = null;
+  }
+  if (f.jumpBufferTimer > 0) f.jumpBufferTimer -= dt;
+
+  if (combatEnabled) {
+    if (input.specialPressed) {
+      f.bufferedAttack = 'special';
+      f.bufferedTimer = INPUT_BUFFER_WINDOW;
+    } else if (input.heavyKickPressed) {
+      f.bufferedAttack = 'heavy_kick';
+      f.bufferedTimer = INPUT_BUFFER_WINDOW;
+    } else if (input.lightKickPressed) {
+      f.bufferedAttack = 'light_kick';
+      f.bufferedTimer = INPUT_BUFFER_WINDOW;
+    } else if (input.punchPressed) {
+      f.bufferedAttack = 'punch';
+      f.bufferedTimer = INPUT_BUFFER_WINDOW;
+    }
+    if (input.jumpPressed) {
+      f.jumpBufferTimer = INPUT_BUFFER_WINDOW;
+    }
+  }
+
+  // Keep facing opponent whenever grounded and non-locked
+  if (
+    f.grounded &&
+    (f.state === 'idle' ||
+      f.state === 'walk_forward' ||
+      f.state === 'walk_back' ||
+      f.state === 'crouch' ||
+      f.state === 'block')
+  ) {
+    if (Math.abs(opponentX - f.x) > 8) {
+      f.facing = opponentX >= f.x ? 1 : -1;
+    }
+  }
+
+  // Locked round-end poses
+  if (f.state === 'victory' || f.state === 'defeat') {
+    f.vx *= Math.max(0, 1 - dt * 10);
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Knockdown state
+  if (f.state === 'knockdown') {
+    f.vx *= Math.max(0, 1 - dt * (f.grounded ? 7.5 : 1.2));
+    applyKinematics(f, dt, callbacks);
+    if (f.grounded && f.stateTimer >= f.stunDuration) {
+      f.state = 'idle';
+      f.stateTimer = 0;
+      f.invulnerableTimer = 0.25;
+      f.squashX = 1.08;
+      f.squashY = 0.92;
+    }
+    return;
+  }
+
+  // Hitstun state
+  if (f.state === 'hitstun') {
+    f.vx *= Math.max(0, 1 - dt * (f.grounded ? 9.5 : 1.2));
+    applyKinematics(f, dt, callbacks);
+    if (f.stateTimer >= f.stunDuration && f.grounded) {
+      f.state = 'idle';
+      f.stateTimer = 0;
+    }
+    return;
+  }
+
+  // Attacking states
+  if (isAttackState(f.state) && f.activeAttack) {
+    const data = ATTACK_FRAME_DATA[f.activeAttack];
+    const totalDuration = data.startup + data.active + data.recovery;
+
+    // Trigger signature special effect once at startup end
+    if (
+      f.activeAttack === 'special' &&
+      !f.specialSpawned &&
+      f.stateTimer >= data.startup
+    ) {
+      f.specialSpawned = true;
+      callbacks.onSpecialTrigger?.(f);
+    }
+
+    // Check normal->normal or normal->special cancel
+    if (combatEnabled && f.bufferedAttack) {
+      const next = f.bufferedAttack;
+      if (
+        next === 'special' &&
+        f.energy >= f.config.specialCost &&
+        canCancelIntoSpecial(f)
+      ) {
+        startAttack(f, 'special', callbacks);
+        applyKinematics(f, dt, callbacks);
+        return;
+      }
+      if (next !== 'special' && canCancelNormalCombo(f, next)) {
+        startAttack(f, next, callbacks);
+        applyKinematics(f, dt, callbacks);
+        return;
+      }
+    }
+
+    // Forward drift for dynamic strikes
+    if (f.grounded) {
+      f.vx *= Math.max(0, 1 - dt * 11);
+    }
+
+    if (f.stateTimer >= totalDuration) {
+      f.activeAttack = null;
+      f.attackHasHit = false;
+      f.specialSpawned = false;
+      f.state = f.grounded ? 'idle' : 'jump';
+      f.stateTimer = 0;
+    }
+
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Neutral movement / guard / attacks
+  if (!combatEnabled) {
+    f.vx *= Math.max(0, 1 - dt * 12);
+    if (f.grounded) f.state = 'idle';
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Check buffered attack launch
+  if (f.bufferedAttack) {
+    const want = f.bufferedAttack;
+    if (want === 'special') {
+      if (f.energy >= f.config.specialCost && (canStartAction(f.state) || !f.grounded)) {
+        startAttack(f, 'special', callbacks);
+        applyKinematics(f, dt, callbacks);
+        return;
+      }
+    } else if (canStartAction(f.state) || (!f.grounded && f.state === 'jump')) {
+      startAttack(f, want, callbacks);
+      applyKinematics(f, dt, callbacks);
+      return;
+    }
+  }
+
+  // Air control
+  if (!f.grounded) {
+    f.state = 'jump';
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Jump start
+  if (f.jumpBufferTimer > 0 && canStartAction(f.state)) {
+    f.vy = f.config.jumpVelocity;
+    const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    f.vx = moveDir * f.config.walkSpeed * 1.12;
+    f.grounded = false;
+    f.state = 'jump';
+    f.stateTimer = 0;
+    f.jumpBufferTimer = 0;
+    f.squashX = 0.86;
+    f.squashY = 1.16;
+    callbacks.onJump?.(f);
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Explicit block button OR holding back
+  const holdingBack = (f.facing === 1 && input.left) || (f.facing === -1 && input.right);
+  if (input.block) {
+    f.state = 'block';
+    f.vx *= Math.max(0, 1 - dt * 14);
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Crouch
+  if (input.down) {
+    f.state = 'crouch';
+    f.vx *= Math.max(0, 1 - dt * 14);
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Horizontal movement
+  const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  if (moveDir !== 0) {
+    const isForward = moveDir === f.facing;
+    if (isForward && input.run) {
+      f.vx = moveDir * f.config.runSpeed;
+      f.state = 'run';
+    } else if (isForward) {
+      f.vx = moveDir * f.config.walkSpeed;
+      f.state = 'walk_forward';
+    } else {
+      f.vx = moveDir * f.config.walkSpeed * 0.82;
+      f.state = holdingBack ? 'walk_back' : 'walk_forward';
+    }
+  } else {
+    f.vx *= Math.max(0, 1 - dt * 16);
+    if (Math.abs(f.vx) < 8) f.vx = 0;
+    f.state = 'idle';
+  }
+
+  // Slow passive energy recovery when fighting
+  f.energy = Math.min(MAX_ENERGY, f.energy + dt * 1.5);
+
+  applyKinematics(f, dt, callbacks);
+}
+
+function startAttack(
+  f: FighterEntity,
+  kind: AttackKind,
+  callbacks: StepFighterCallbacks,
+): void {
+  if (kind === 'special') {
+    f.energy = Math.max(0, f.energy - f.config.specialCost);
+    f.squashX = 1.12;
+    f.squashY = 0.92;
+  } else if (kind === 'heavy_kick') {
+    f.squashX = 1.09;
+    f.squashY = 0.94;
+  }
+
+  f.activeAttack = kind;
+  f.attackHasHit = false;
+  f.specialSpawned = false;
+  f.state = kind;
+  f.stateTimer = 0;
+  f.bufferedAttack = null;
+  f.bufferedTimer = 0;
+
+  if (f.grounded) {
+    if (kind === 'punch') f.vx = f.facing * 75;
+    if (kind === 'light_kick') f.vx = f.facing * 105;
+    if (kind === 'heavy_kick') f.vx = f.facing * 185;
+    if (kind === 'special') {
+      f.vx =
+        f.config.specialKind === 'bear_lariat' ||
+        f.config.specialKind === 'shuriken_dash' ||
+        f.config.specialKind === 'ground_quake'
+          ? f.facing * 420
+          : f.facing * 130;
+    }
+  }
+
+  callbacks.onAttackStart?.(f, kind);
+}
+
+function applyKinematics(
+  f: FighterEntity,
+  dt: number,
+  callbacks: StepFighterCallbacks,
+): void {
+  f.x += f.vx * dt;
+  f.x = Math.max(ARENA_LEFT, Math.min(ARENA_RIGHT, f.x));
+
+  if (!f.grounded || f.vy !== 0) {
+    f.vy += GRAVITY * dt;
+    f.y += f.vy * dt;
+    if (f.y >= f.groundY) {
+      f.y = f.groundY;
+      const landedHard = f.vy > 480;
+      f.vy = 0;
+      f.grounded = true;
+      if (f.state === 'jump') {
+        f.state = 'idle';
+        f.stateTimer = 0;
+      }
+      if (landedHard) {
+        f.squashX = 1.14;
+        f.squashY = 0.86;
+        callbacks.onLand?.(f);
+      }
+    }
+  }
+}
+
+export function isActivelyGuarding(
+  defender: FighterEntity,
+  defenderInput: InputFrame,
+  hitHeight: 'high' | 'mid' | 'low',
+): boolean {
+  if (defender.invulnerableTimer > 0) return false;
+  if (!defender.grounded) return false;
+  if (
+    defender.state !== 'block' &&
+    defender.state !== 'walk_back' &&
+    defender.state !== 'idle' &&
+    defender.state !== 'crouch'
+  ) {
+    return false;
+  }
+
+  const holdingBack =
+    (defender.facing === 1 && defenderInput.left) ||
+    (defender.facing === -1 && defenderInput.right);
+  const explicitBlock = defenderInput.block || defender.state === 'block';
+
+  if (!explicitBlock && !holdingBack) return false;
+
+  // Low kicks bypass standing-only block unless crouching or explicit block button
+  if (hitHeight === 'low' && !explicitBlock && !defenderInput.down) {
+    return false;
+  }
+  return true;
+}

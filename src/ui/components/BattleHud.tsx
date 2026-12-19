@@ -1,0 +1,325 @@
+import { Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { getFighterById } from '../../data/characters/roster';
+import type { HudSnapshot, TrainingStats } from '../../game/types';
+import { FighterPortrait } from './FighterPortrait';
+
+interface BattleHudProps {
+  hud: HudSnapshot;
+  muted: boolean;
+  onToggleMute: () => void;
+  onPause: () => void;
+  onChangeDummyBehavior: (b: TrainingStats['dummyBehavior']) => void;
+  onResetTraining: () => void;
+}
+
+export function BattleHud({
+  hud,
+  muted,
+  onToggleMute,
+  onPause,
+  onChangeDummyBehavior,
+  onResetTraining,
+}: BattleHudProps) {
+  const p1Pct = Math.max(0, Math.min(100, (hud.p1.hp / hud.p1.maxHp) * 100));
+  const p1TrailPct = Math.max(p1Pct, Math.min(100, (hud.p1.displayHp / hud.p1.maxHp) * 100));
+  const p2Pct = Math.max(0, Math.min(100, (hud.p2.hp / hud.p2.maxHp) * 100));
+  const p2TrailPct = Math.max(p2Pct, Math.min(100, (hud.p2.displayHp / hud.p2.maxHp) * 100));
+
+  const p1EnergyPct = Math.max(0, Math.min(100, (hud.p1.energy / hud.p1.maxEnergy) * 100));
+  const p2EnergyPct = Math.max(0, Math.min(100, (hud.p2.energy / hud.p2.maxEnergy) * 100));
+
+  const p1Cfg = getFighterById(hud.p1.id);
+  const p2Cfg = getFighterById(hud.p2.id);
+  const p1SpecialReady = hud.p1.energy >= p1Cfg.specialCost;
+  const p2SpecialReady = hud.p2.energy >= p2Cfg.specialCost;
+
+  const isTimerLow = hud.mode !== 'training' && hud.timer <= 10;
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
+      {/* Top arcade status bars */}
+      <div className="w-full px-3 pt-2.5 sm:px-6 sm:pt-4">
+        <div className="mx-auto flex max-w-[1280px] items-start gap-2 sm:gap-4">
+          {/* P1 Side */}
+          <div className="flex flex-1 items-start gap-2 sm:gap-3">
+            <div className="shrink-0 overflow-hidden border-2 border-amber-400/80 shadow-lg">
+              <FighterPortrait fighterId={hud.p1.id} size={52} className="sm:h-16 sm:w-16" />
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-baseline justify-between gap-2 pb-1">
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <span className="font-display text-lg font-extrabold italic tracking-wide text-amber-100 sm:text-2xl truncate">
+                    {hud.p1.name}
+                  </span>
+                  <div className="flex items-center gap-1" aria-label={`P1 rounds won: ${hud.p1.roundsWon}`}>
+                    {Array.from({ length: hud.roundsToWin }).map((_, idx) => (
+                      <span
+                        key={idx}
+                        className={`inline-block h-2.5 w-2.5 rotate-45 border border-stone-950 ${
+                          idx < hud.p1.roundsWon ? 'bg-amber-400' : 'bg-stone-700/80'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <span className="font-mono-nums text-xs font-bold text-amber-200 sm:text-sm">
+                  {hud.p1.score.toLocaleString()}
+                </span>
+              </div>
+
+              {/* Health bar */}
+              <div className="relative h-5 w-full overflow-hidden border-2 border-stone-950 bg-stone-950/90 shadow-md sm:h-7">
+                <div
+                  className="absolute inset-y-0 left-0 bg-red-500 transition-[width] duration-150"
+                  style={{ width: `${p1TrailPct}%` }}
+                />
+                <div
+                  className={`absolute inset-y-0 left-0 ${
+                    p1Pct < 28
+                      ? 'bg-gradient-to-r from-red-600 to-orange-500'
+                      : 'bg-gradient-to-r from-amber-500 via-yellow-400 to-lime-300'
+                  }`}
+                  style={{ width: `${p1Pct}%` }}
+                />
+                <span className="font-mono-nums absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-stone-950 sm:text-xs">
+                  {hud.p1.hp}
+                </span>
+              </div>
+
+              {/* Special Energy Bar */}
+              <div className="mt-1 flex items-center gap-2">
+                <div className="relative h-2.5 flex-1 overflow-hidden border border-stone-950 bg-stone-950/85 sm:h-3">
+                  <div
+                    className={`h-full ${
+                      p1SpecialReady
+                        ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300'
+                        : 'bg-sky-700'
+                    }`}
+                    style={{ width: `${p1EnergyPct}%` }}
+                  />
+                </div>
+                <span
+                  className={`font-display text-xs font-bold tracking-wider whitespace-nowrap ${
+                    p1SpecialReady ? 'text-cyan-300' : 'text-stone-400'
+                  }`}
+                >
+                  {p1SpecialReady ? 'SP READY' : 'SP'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Center Timer & Round */}
+          <div className="flex shrink-0 flex-col items-center px-1 sm:px-3">
+            <div className="border-2 border-amber-400/80 bg-[#120e17]/95 px-3 py-0.5 text-center shadow-lg sm:px-4 sm:py-1">
+              <div
+                className={`font-mono-nums text-2xl font-bold leading-none sm:text-4xl ${
+                  isTimerLow ? 'text-red-400' : 'text-amber-200'
+                }`}
+              >
+                {hud.mode === 'training' ? '∞' : String(hud.timer).padStart(2, '0')}
+              </div>
+            </div>
+            <div className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-stone-200 sm:text-xs whitespace-nowrap">
+              <span>R{hud.roundNumber}</span>
+              <span aria-hidden="true" className="text-stone-500">·</span>
+              <span>
+                {hud.mode === 'arcade'
+                  ? `STAGE ${hud.arcadeStageIndex + 1}/${hud.arcadeTotalStages}`
+                  : hud.mode === 'survival'
+                    ? `WIN ${hud.survivalWins}`
+                    : hud.mode.toUpperCase()}
+              </span>
+            </div>
+          </div>
+
+          {/* P2 Side */}
+          <div className="flex flex-1 flex-row-reverse items-start gap-2 sm:gap-3">
+            <div className="shrink-0 overflow-hidden border-2 border-sky-400/80 shadow-lg">
+              <FighterPortrait
+                fighterId={hud.p2.id}
+                size={52}
+                flip
+                className="sm:h-16 sm:w-16"
+              />
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-row-reverse items-baseline justify-between gap-2 pb-1">
+                <div className="flex flex-row-reverse items-baseline gap-2 min-w-0">
+                  <span className="font-display text-lg font-extrabold italic tracking-wide text-sky-100 sm:text-2xl truncate">
+                    {hud.p2.name}
+                  </span>
+                  <div className="flex items-center gap-1" aria-label={`P2 rounds won: ${hud.p2.roundsWon}`}>
+                    {Array.from({ length: hud.roundsToWin }).map((_, idx) => (
+                      <span
+                        key={idx}
+                        className={`inline-block h-2.5 w-2.5 rotate-45 border border-stone-950 ${
+                          idx < hud.p2.roundsWon ? 'bg-sky-400' : 'bg-stone-700/80'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <span className="font-mono-nums text-xs font-bold text-sky-200 sm:text-sm">
+                  {hud.mode === 'versus' ? hud.p2.score.toLocaleString() : hud.difficulty.toUpperCase()}
+                </span>
+              </div>
+
+              {/* Health bar (drains from left toward right edge) */}
+              <div className="relative h-5 w-full overflow-hidden border-2 border-stone-950 bg-stone-950/90 shadow-md sm:h-7">
+                <div
+                  className="absolute inset-y-0 right-0 bg-red-500 transition-[width] duration-150"
+                  style={{ width: `${p2TrailPct}%` }}
+                />
+                <div
+                  className={`absolute inset-y-0 right-0 ${
+                    p2Pct < 28
+                      ? 'bg-gradient-to-l from-red-600 to-orange-500'
+                      : 'bg-gradient-to-l from-amber-500 via-yellow-400 to-lime-300'
+                  }`}
+                  style={{ width: `${p2Pct}%` }}
+                />
+                <span className="font-mono-nums absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-stone-950 sm:text-xs">
+                  {hud.p2.hp}
+                </span>
+              </div>
+
+              {/* Special Energy Bar */}
+              <div className="mt-1 flex flex-row-reverse items-center gap-2">
+                <div className="relative h-2.5 flex-1 overflow-hidden border border-stone-950 bg-stone-950/85 sm:h-3">
+                  <div
+                    className={`ml-auto h-full ${
+                      p2SpecialReady
+                        ? 'bg-gradient-to-l from-sky-400 via-cyan-300 to-amber-300'
+                        : 'bg-sky-700'
+                    }`}
+                    style={{ width: `${p2EnergyPct}%` }}
+                  />
+                </div>
+                <span
+                  className={`font-display text-xs font-bold tracking-wider whitespace-nowrap ${
+                    p2SpecialReady ? 'text-cyan-300' : 'text-stone-400'
+                  }`}
+                >
+                  {p2SpecialReady ? 'SP READY' : 'SP'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Utility controls */}
+          <div className="pointer-events-auto flex shrink-0 flex-col gap-1">
+            <button
+              type="button"
+              onClick={onPause}
+              aria-label="Pause game"
+              className="flex h-9 w-9 items-center justify-center border border-stone-600/80 bg-[#120e17]/90 text-stone-100 hover:border-amber-400 hover:text-amber-300 transition-colors cursor-pointer"
+            >
+              <Pause className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+              className="flex h-9 w-9 items-center justify-center border border-stone-600/80 bg-[#120e17]/90 text-stone-100 hover:border-amber-400 hover:text-amber-300 transition-colors cursor-pointer"
+            >
+              {muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Active Combo Callouts */}
+        <div className="mx-auto mt-3 flex max-w-[1280px] items-start justify-between px-1">
+          <div>
+            {hud.p1.comboCount >= 2 && (
+              <div className="animate-banner-pop">
+                <div className="font-display text-3xl font-extrabold italic leading-none text-amber-300 drop-shadow-[0_3px_0_#000] sm:text-5xl">
+                  {hud.p1.comboCount} HIT
+                </div>
+                <div className="font-mono-nums text-xs font-bold text-white drop-shadow-[0_2px_0_#000]">
+                  {hud.p1.comboDamage} DMG
+                </div>
+              </div>
+            )}
+          </div>
+          <div>
+            {hud.p2.comboCount >= 2 && (
+              <div className="animate-banner-pop text-right">
+                <div className="font-display text-3xl font-extrabold italic leading-none text-sky-300 drop-shadow-[0_3px_0_#000] sm:text-5xl">
+                  {hud.p2.comboCount} HIT
+                </div>
+                <div className="font-mono-nums text-xs font-bold text-white drop-shadow-[0_2px_0_#000]">
+                  {hud.p2.comboDamage} DMG
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Center Round / KO Banner */}
+      {hud.bannerText && (
+        <div className="flex flex-col items-center justify-center text-center">
+          <div className="animate-banner-pop">
+            <h2 className="font-display text-6xl font-extrabold italic tracking-wider text-amber-300 drop-shadow-[0_6px_0_#0d0b10] sm:text-8xl">
+              {hud.bannerText}
+            </h2>
+            {hud.bannerSubtext && (
+              <p className="font-display mt-1 text-2xl font-bold italic tracking-widest text-white drop-shadow-[0_3px_0_#0d0b10] sm:text-3xl">
+                {hud.bannerSubtext}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Training Mode Bottom Strip */}
+      {hud.mode === 'training' && hud.training ? (
+        <div className="pointer-events-auto mx-auto mb-3 flex flex-wrap items-center justify-center gap-3 border border-stone-700/80 bg-[#120e17]/92 px-4 py-2 text-xs text-stone-200">
+          <span className="font-mono-nums">
+            Last: <strong className="text-amber-300">{hud.training.lastMoveName}</strong>{' '}
+            ({hud.training.lastHitDamage} dmg)
+          </span>
+          <span className="text-stone-600">·</span>
+          <span className="font-mono-nums">
+            Combo: <strong className="text-cyan-300">{hud.training.comboHits}</strong> ({hud.training.comboTotalDamage} dmg)
+          </span>
+          <span className="text-stone-600">·</span>
+          <span className="font-mono-nums">
+            Best: <strong className="text-amber-200">{hud.training.maxCombo}</strong>
+          </span>
+          <span className="text-stone-600">·</span>
+          <div className="flex items-center gap-1">
+            {(['stand', 'crouch', 'block', 'attack'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => onChangeDummyBehavior(mode)}
+                className={`px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
+                  hud.training?.dummyBehavior === mode
+                    ? 'bg-amber-400 text-stone-950'
+                    : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={onResetTraining}
+              title="Reset fighter positions"
+              className="ml-1 flex items-center gap-1 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Reset
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="h-2" />
+      )}
+    </div>
+  );
+}

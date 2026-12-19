@@ -1,0 +1,6 @@
+{
+  "name": "Legends of the Arena",
+  "description": "A retro 1990s 2D arcade fighting game with 8 original fighters, 5 animated stages, Arcade, Versus, Training, and Survival modes, AI opponents, and mobile touch controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
