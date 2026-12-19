@@ -1,4 +1,9 @@
-import type { FighterConfig, FighterId, FighterPalette } from '../../game/types';
+import type {
+  FighterConfig,
+  FighterId,
+  FighterPalette,
+  PaletteVariant,
+} from '../../game/types';
 
 export const FIGHTER_ROSTER: FighterConfig[] = [
   {
@@ -430,13 +435,152 @@ export const FIGHTER_ALT_PALETTES: Record<FighterId, FighterPalette> = {
   },
 };
 
+export const FIGHTER_CUSTOM_PALETTES: Record<
+  FighterId,
+  { name: string; palette: FighterPalette }
+> = {
+  kairo: {
+    name: 'Golden Dragon Champion',
+    palette: {
+      skin: '#e8b68c',
+      skinShadow: '#be835a',
+      hair: '#1c1917',
+      primary: '#f59e0b',
+      primaryDark: '#b45309',
+      secondary: '#78350f',
+      accent: '#fef08a',
+      boots: '#1c1917',
+      aura: '#fde047',
+      outline: '#120d08',
+    },
+  },
+  bruno: {
+    name: 'Molten Forge Titan',
+    palette: {
+      skin: '#c98e62',
+      skinShadow: '#935c36',
+      hair: '#292524',
+      primary: '#292524',
+      primaryDark: '#0c0a09',
+      secondary: '#ea580c',
+      accent: '#fde047',
+      boots: '#431407',
+      aura: '#fb923c',
+      outline: '#120b09',
+    },
+  },
+  akira: {
+    name: 'Neon Phantom Shinobi',
+    palette: {
+      skin: '#f0c6a2',
+      skinShadow: '#c7936c',
+      hair: '#0f172a',
+      primary: '#0f172a',
+      primaryDark: '#020617',
+      secondary: '#06b6d4',
+      accent: '#67e8f9',
+      boots: '#083344',
+      aura: '#22d3ee',
+      outline: '#061018',
+    },
+  },
+  viktor: {
+    name: 'Frostbite Colossus',
+    palette: {
+      skin: '#e7be9c',
+      skinShadow: '#b98661',
+      hair: '#e2e8f0',
+      primary: '#0369a1',
+      primaryDark: '#0c4a6e',
+      secondary: '#e0f2fe',
+      accent: '#7dd3fc',
+      boots: '#082f49',
+      aura: '#38bdf8',
+      outline: '#09131d',
+    },
+  },
+  maya: {
+    name: 'Crimson Phoenix',
+    palette: {
+      skin: '#d99e73',
+      skinShadow: '#a66d44',
+      hair: '#450a0a',
+      primary: '#be123c',
+      primaryDark: '#881337',
+      secondary: '#fbbf24',
+      accent: '#fef08a',
+      boots: '#fffbeb',
+      aura: '#fb7185',
+      outline: '#16090e',
+    },
+  },
+  ryuzen: {
+    name: 'Obsidian Ronin',
+    palette: {
+      skin: '#ecc29c',
+      skinShadow: '#bc8c65',
+      hair: '#09090b',
+      primary: '#18181b',
+      primaryDark: '#09090b',
+      secondary: '#dc2626',
+      accent: '#facc15',
+      boots: '#09090b',
+      aura: '#ef4444',
+      outline: '#050507',
+    },
+  },
+  blaze: {
+    name: 'Emerald Inferno',
+    palette: {
+      skin: '#d39366',
+      skinShadow: '#9e6238',
+      hair: '#10b981',
+      primary: '#064e3b',
+      primaryDark: '#022c22',
+      secondary: '#34d399',
+      accent: '#a7f3d0',
+      boots: '#065f46',
+      aura: '#34d399',
+      outline: '#051510',
+    },
+  },
+  shadow: {
+    name: 'Celestial Eclipse',
+    palette: {
+      skin: '#e2e8f0',
+      skinShadow: '#94a3b8',
+      hair: '#1e1b4b',
+      primary: '#f8fafc',
+      primaryDark: '#cbd5e1',
+      secondary: '#4c1d95',
+      accent: '#c084fc',
+      boots: '#312e81',
+      aura: '#a855f7',
+      outline: '#120b24',
+    },
+  },
+};
+
 export function getFighterById(id: FighterId): FighterConfig {
   return FIGHTER_MAP[id] ?? FIGHTER_ROSTER[0];
 }
 
-export function getFighterPalette(id: FighterId, useAlt = false): FighterPalette {
+export function getCustomPaletteMeta(id: FighterId): { name: string; palette: FighterPalette } {
+  return FIGHTER_CUSTOM_PALETTES[id] ?? FIGHTER_CUSTOM_PALETTES.kairo;
+}
+
+export function getFighterPalette(
+  id: FighterId,
+  variantOrAlt: boolean | PaletteVariant = false,
+): FighterPalette {
   const f = getFighterById(id);
-  return useAlt ? FIGHTER_ALT_PALETTES[f.id] : f.palette;
+  if (variantOrAlt === true || variantOrAlt === 'alt') {
+    return FIGHTER_ALT_PALETTES[f.id];
+  }
+  if (variantOrAlt === 'custom') {
+    return FIGHTER_CUSTOM_PALETTES[f.id].palette;
+  }
+  return f.palette;
 }
 
 export const ARCADE_BOSS_ID: FighterId = 'shadow';

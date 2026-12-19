@@ -1,5 +1,18 @@
 import { useState } from 'react';
-import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import {
+  BookOpen,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  Pause,
+  Play,
+  RotateCcw,
+  Square,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { getFighterById } from '../../data/characters/roster';
 import { EX_SPECIAL_COST } from '../../game/config/constants';
 import type { HudSnapshot, TrainingStats } from '../../game/types';
@@ -14,6 +27,9 @@ interface BattleHudProps {
   onPause: () => void;
   onChangeDummyBehavior: (b: TrainingStats['dummyBehavior']) => void;
   onResetTraining: () => void;
+  onToggleDummyRecord?: () => void;
+  onToggleDummyPlayback?: () => void;
+  onClearDummyRecording?: () => void;
   onSelectTrialOffset?: (offset: number) => void;
   onExitToTrials?: () => void;
   onSkipVersusIntro?: () => void;
@@ -26,6 +42,9 @@ export function BattleHud({
   onPause,
   onChangeDummyBehavior,
   onResetTraining,
+  onToggleDummyRecord,
+  onToggleDummyPlayback,
+  onClearDummyRecording,
   onSelectTrialOffset,
   onExitToTrials,
   onSkipVersusIntro,
@@ -61,7 +80,12 @@ export function BattleHud({
           {/* P1 Side */}
           <div className="flex flex-1 items-start gap-2 sm:gap-3">
             <div className="shrink-0 overflow-hidden border-2 border-amber-400/80 shadow-lg">
-              <FighterPortrait fighterId={hud.p1.id} size={52} className="sm:h-16 sm:w-16" />
+              <FighterPortrait
+                fighterId={hud.p1.id}
+                size={52}
+                paletteVariant={hud.p1.paletteVariant}
+                className="sm:h-16 sm:w-16"
+              />
             </div>
 
             <div className="flex-1 min-w-0">
@@ -194,6 +218,7 @@ export function BattleHud({
                 size={52}
                 flip
                 altPalette={Boolean(hud.p2.useAltPalette)}
+                paletteVariant={hud.p2.paletteVariant}
                 className="sm:h-16 sm:w-16"
               />
             </div>
@@ -454,79 +479,247 @@ export function BattleHud({
         </div>
       )}
 
-      {/* Training & Combo Trials Bottom Strip */}
+      {/* Training & Combo Trials Bottom Strip + Live Frame Data Meter */}
       {isPractice && hud.training ? (
-        <div className="pointer-events-auto mx-auto mb-3 flex flex-wrap items-center justify-center gap-3 border border-stone-700/80 bg-[#120e17]/92 px-4 py-2 text-xs text-stone-200">
-          <span className="font-mono-nums">
-            Last: <strong className="text-amber-300">{hud.training.lastMoveName}</strong>{' '}
-            ({hud.training.lastHitDamage} dmg)
-          </span>
-          <span className="text-stone-600">·</span>
-          <span className="font-mono-nums">
-            Combo: <strong className="text-cyan-300">{hud.training.comboHits}</strong> ({hud.training.comboTotalDamage} dmg)
-          </span>
-          <span className="text-stone-600">·</span>
-          <div className="flex items-center gap-1">
-            {hud.mode === 'combo_trials' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onSelectTrialOffset?.(-1)}
-                  className="flex items-center gap-0.5 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
-                >
-                  <ChevronLeft className="h-3 w-3" />
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectTrialOffset?.(1)}
-                  className="flex items-center gap-0.5 bg-amber-400 px-2 py-1 text-[11px] font-bold text-stone-950 hover:bg-amber-300 cursor-pointer"
-                >
-                  Next Trial
-                  <ChevronRight className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onExitToTrials}
-                  className="ml-1 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
-                >
-                  Trials
-                </button>
-              </>
-            ) : (
-              (['stand', 'crouch', 'block', 'attack'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => onChangeDummyBehavior(mode)}
-                  className={`px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
-                    hud.training?.dummyBehavior === mode
-                      ? 'bg-amber-400 text-stone-950'
-                      : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))
-            )}
-            <button
-              type="button"
-              onClick={onResetTraining}
-              title="Reset fighter positions"
-              className="ml-1 flex items-center gap-1 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Reset
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMoves(true)}
-              title="Open move list"
-              className="flex items-center gap-1 border border-cyan-500/70 bg-stone-900 px-2 py-1 text-[11px] font-semibold text-cyan-200 hover:border-cyan-300 cursor-pointer"
-            >
-              <BookOpen className="h-3 w-3" />
-              Moves
-            </button>
+        <div className="pointer-events-auto mx-auto mb-3 flex max-w-[1160px] flex-col items-center gap-1.5 px-2">
+          {/* Training Live Frame Data Bar */}
+          {hud.mode === 'training' && hud.training.frameData && (
+            <div className="flex flex-wrap items-center justify-center gap-3 border border-stone-700/85 bg-[#0f0c14]/92 px-3.5 py-1.5 text-[11px] text-stone-200 shadow-lg">
+              <span className="font-display text-sm font-bold italic text-amber-200">
+                {hud.training.frameData.moveName}
+              </span>
+              {hud.training.frameData.counterHit && (
+                <span className="bg-rose-500/90 px-1.5 py-0.5 font-mono-nums text-[9px] font-bold uppercase text-white">
+                  CH
+                </span>
+              )}
+              {hud.training.frameData.blocked && (
+                <span className="bg-sky-600/80 px-1.5 py-0.5 font-mono-nums text-[9px] font-bold uppercase text-white">
+                  BLK
+                </span>
+              )}
+
+              {/* Segmented Startup / Active / Recovery Frame Timeline */}
+              <div className="flex items-center gap-1.5">
+                <div className="flex h-2 w-28 overflow-hidden border border-stone-800 bg-stone-900">
+                  <div
+                    className="h-full bg-cyan-400"
+                    style={{
+                      width: `${
+                        (hud.training.frameData.startupFrames /
+                          Math.max(
+                            1,
+                            hud.training.frameData.startupFrames +
+                              hud.training.frameData.activeFrames +
+                              hud.training.frameData.recoveryFrames,
+                          )) *
+                        100
+                      }%`,
+                    }}
+                    title="Startup frames"
+                  />
+                  <div
+                    className="h-full bg-amber-400"
+                    style={{
+                      width: `${
+                        (hud.training.frameData.activeFrames /
+                          Math.max(
+                            1,
+                            hud.training.frameData.startupFrames +
+                              hud.training.frameData.activeFrames +
+                              hud.training.frameData.recoveryFrames,
+                          )) *
+                        100
+                      }%`,
+                    }}
+                    title="Active frames"
+                  />
+                  <div
+                    className="h-full bg-stone-500"
+                    style={{
+                      width: `${
+                        (hud.training.frameData.recoveryFrames /
+                          Math.max(
+                            1,
+                            hud.training.frameData.startupFrames +
+                              hud.training.frameData.activeFrames +
+                              hud.training.frameData.recoveryFrames,
+                          )) *
+                        100
+                      }%`,
+                    }}
+                    title="Recovery frames"
+                  />
+                </div>
+                <span className="font-mono-nums text-[10px] text-stone-300">
+                  <span className="text-cyan-300">{hud.training.frameData.startupFrames}f</span>
+                  {' · '}
+                  <span className="text-amber-300">{hud.training.frameData.activeFrames}f</span>
+                  {' · '}
+                  <span className="text-stone-400">{hud.training.frameData.recoveryFrames}f</span>
+                </span>
+              </div>
+
+              <span
+                className={`font-mono-nums border px-2 py-0.5 text-xs font-extrabold ${
+                  hud.training.frameData.isKnockdown
+                    ? 'border-amber-400 bg-amber-400/20 text-amber-200'
+                    : hud.training.frameData.advantageFrames > 0
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                      : hud.training.frameData.advantageFrames === 0
+                        ? 'border-amber-300 bg-amber-500/15 text-amber-200'
+                        : 'border-rose-400 bg-rose-500/20 text-rose-300'
+                }`}
+              >
+                {hud.training.frameData.isKnockdown
+                  ? 'KD'
+                  : hud.training.frameData.advantageFrames > 0
+                    ? `+${hud.training.frameData.advantageFrames}F`
+                    : `${hud.training.frameData.advantageFrames}F`}
+              </span>
+            </div>
+          )}
+
+          {/* Main Training / Trials Control Strip */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 border border-stone-700/80 bg-[#120e17]/92 px-3.5 py-2 text-xs text-stone-200">
+            <span className="font-mono-nums">
+              Last: <strong className="text-amber-300">{hud.training.lastMoveName}</strong>{' '}
+              ({hud.training.lastHitDamage} dmg)
+            </span>
+            <span className="text-stone-600">·</span>
+            <span className="font-mono-nums">
+              Combo: <strong className="text-cyan-300">{hud.training.comboHits}</strong> ({hud.training.comboTotalDamage} dmg)
+            </span>
+            <span className="text-stone-600">·</span>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              {hud.mode === 'combo_trials' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTrialOffset?.(-1)}
+                    className="flex items-center gap-0.5 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3 w-3" />
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTrialOffset?.(1)}
+                    className="flex items-center gap-0.5 bg-amber-400 px-2 py-1 text-[11px] font-bold text-stone-950 hover:bg-amber-300 cursor-pointer"
+                  >
+                    Next Trial
+                    <ChevronRight className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onExitToTrials}
+                    className="ml-1 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
+                  >
+                    Trials
+                  </button>
+                </>
+              ) : (
+                <>
+                  {(['stand', 'crouch', 'block', 'attack'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => onChangeDummyBehavior(mode)}
+                      className={`px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
+                        hud.training?.dummyBehavior === mode &&
+                        hud.training?.dummyRecordingState === 'idle'
+                          ? 'bg-amber-400 text-stone-950'
+                          : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+
+                  <span className="mx-1 text-stone-600">|</span>
+
+                  {/* Dummy Record & Playback */}
+                  <button
+                    type="button"
+                    onClick={onToggleDummyRecord}
+                    title="Record dummy inputs (F2) — controls P2 during recording"
+                    className={`flex items-center gap-1 px-2 py-1 text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer ${
+                      hud.training.dummyRecordingState === 'recording'
+                        ? 'bg-red-500 text-white animate-pulse'
+                        : 'border border-red-500/60 bg-stone-900 text-red-300 hover:bg-red-500/20'
+                    }`}
+                  >
+                    {hud.training.dummyRecordingState === 'recording' ? (
+                      <>
+                        <Square className="h-2.5 w-2.5 fill-current" />
+                        Stop ({((hud.training.dummyRecordedFrames ?? 0) / 60).toFixed(1)}s)
+                      </>
+                    ) : (
+                      <>
+                        <Circle className="h-2.5 w-2.5 fill-current" />
+                        Rec (F2)
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={(hud.training.dummyRecordedFrames ?? 0) === 0}
+                    onClick={onToggleDummyPlayback}
+                    title="Toggle dummy playback loop (F3)"
+                    className={`flex items-center gap-1 px-2 py-1 text-[11px] font-bold uppercase tracking-wide transition-colors ${
+                      (hud.training.dummyRecordedFrames ?? 0) === 0
+                        ? 'cursor-not-allowed bg-stone-900 text-stone-600'
+                        : hud.training.dummyRecordingState === 'playing'
+                          ? 'cursor-pointer bg-emerald-400 text-stone-950'
+                          : 'cursor-pointer border border-emerald-500/60 bg-stone-900 text-emerald-300 hover:bg-emerald-500/20'
+                    }`}
+                  >
+                    {hud.training.dummyRecordingState === 'playing' ? (
+                      <>
+                        <Pause className="h-3 w-3" />
+                        Looping
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3 w-3" />
+                        Play (F3)
+                      </>
+                    )}
+                  </button>
+
+                  {(hud.training.dummyRecordedFrames ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={onClearDummyRecording}
+                      title="Clear recorded dummy sequence"
+                      className="flex items-center justify-center bg-stone-800 px-1.5 py-1 text-stone-300 hover:text-red-300 cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={onResetTraining}
+                title="Reset fighter positions"
+                className="ml-1 flex items-center gap-1 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMoves(true)}
+                title="Open move list"
+                className="flex items-center gap-1 border border-cyan-500/70 bg-stone-900 px-2 py-1 text-[11px] font-semibold text-cyan-200 hover:border-cyan-300 cursor-pointer"
+              >
+                <BookOpen className="h-3 w-3" />
+                Moves
+              </button>
+            </div>
           </div>
         </div>
       ) : (

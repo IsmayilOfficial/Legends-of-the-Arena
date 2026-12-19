@@ -128,7 +128,7 @@ src/
 │   ├── achievements.ts            # 10 unlockable combat & progression achievements
 │   ├── comboTrials.ts             # 24 guided Combo Trials (3 per fighter: Easy / Medium / Hard)
 │   ├── characters/
-│   │   ├── roster.ts              # 8-fighter stats, palettes, super names, arcade ladder
+│   │   ├── roster.ts              # 8-fighter stats, Default/Alt/Master palettes, super names, arcade ladder
 │   │   ├── quotes.ts              # Victory quotes, rival banter & pre-fight intro lines
 │   │   └── endings.ts             # Arcade Champion epilogue endings for all 8 fighters
 │   └── stages/stages.ts           # 5-stage artwork paths, groundY, audio tempo/pitch
@@ -138,6 +138,7 @@ src/
 │   ├── combat/
 │   │   ├── stateMachine.ts        # Movement, dashes, parry window, guard regen, wall bounce, EX/super cancels, hitstun, buffering
 │   │   ├── hitbox.ts              # Dynamic hurtbox/hitbox geometry (full airborne juggle hurtbox) & AABB test
+│   │   ├── frameData.ts           # 60 FPS Training frame advantage calculator & custom palette unlock evaluator
 │   │   └── combatResolver.ts      # Parry, Guard Crush, counter-hit 1.25×, air juggles, damage scaling, chip dmg, pushboxes
 │   ├── tournament/bracket.ts      # 8-fighter single-elimination Tournament Bracket engine & CPU simulation
 │   ├── ai/aiController.ts         # Easy / Normal / Hard AI outputting identical InputFrame
@@ -150,19 +151,19 @@ src/
 │   ├── effects/effectsManager.ts  # Pooled hit sparks, dust puffs, screen flash, callouts
 │   ├── stages/stageDecorator.ts   # Per-stage live atmospheric particle/lighting layer
 │   ├── audio/
-│   │   ├── audioEngine.ts         # Procedural stage music, ambiance beds, weapon/parry/guard-crush/super/slow-mo SFX
+│   │   ├── audioEngine.ts         # Procedural stage music, Jukebox track metadata, ambiance beds, weapon/parry/super SFX
 │   │   └── announcer.ts           # Web Speech arcade announcer (Round, Fight, K.O., Parry, EX, Super, Trial Clear)
 │   ├── scenes/
 │   │   ├── BootScene.ts           # Preloads all 5 stage textures into Phaser cache
-│   │   └── BattleScene.ts         # 60 FPS loop, Versus intro, Combo Trials validator, slow-mo K.O. camera zoom, input history
+│   │   └── BattleScene.ts         # 60 FPS loop, Versus intro, Combo Trials validator, Training dummy recorder, slow-mo K.O.
 │   └── systems/gameController.ts  # Clean React <-> Phaser bridge (isolated canvas host)
 ├── platform/mobile/capacitor.ts   # Native detection, landscape fullscreen, back button
-├── storage/saveSystem.ts          # Versioned localStorage save, achievements, cleared trials, announcer toggle & custom keys
+├── storage/saveSystem.ts          # Versioned localStorage save, achievements, custom palettes, Jukebox BGM & custom keys
 └── ui/
-    ├── components/                # ArcadeLogo, FighterPortrait, BattleHud (HP/SP/GRD/Trial checklist), VersusCardOverlay, MoveListPanel, VirtualControls, CrtOverlay
-    └── screens/                   # Loading, MainMenu, CharacterSelect, StageSelect, TournamentBracket, ComboTrials, ArcadeEndingModal, Pause, Result, Settings, HighScores
+    ├── components/                # ArcadeLogo, FighterPortrait, BattleHud (HP/SP/GRD/Frame Data/Trial checklist), VersusCardOverlay, MoveListPanel, VirtualControls, CrtOverlay
+    └── screens/                   # Loading, MainMenu, CharacterSelect, StageSelect, TournamentBracket, ComboTrials, MusicJukebox, ArcadeEndingModal, Pause, Result, Settings, HighScores
 docs/media/                        # Captured screenshots, gameplay GIF & MP4 walkthrough
-tests/unit/combat.test.ts          # 26 Vitest unit tests (EX specials, combo trials, announcer, combat, guard crush, tournament, achievements, save)
+tests/unit/combat.test.ts          # 29 Vitest unit tests (frame data, custom palettes, jukebox, EX specials, combo trials, combat, save)
 ```
 
 ### Data Flow Diagram
@@ -249,7 +250,7 @@ return Math.max(2, Math.round(baseDamage * powerMult * defenseMult * scaling));
 - Blocked attacks deal minimal **chip damage** (never killing the defender — HP clamps at `1`), drain the defender's **Guard Meter (`GRD`)**, push the defender back, grant energy to both fighters, and trigger a blue shield spark.
 - **Guard Meter & Guard Crush (`100 GRD`)**: Shown directly beneath both fighters' SP gauges (`BattleHud.tsx`). Blocking drains guard based on attack weight while neutral movement/idle steadily regenerates it; landing a **Just-Frame Parry** restores **`+20 GRD`**. When `GRD` hits `0`, the defender suffers a **`GUARD CRUSH!`** (`1.35s` wide-open stun, shattering audio/flash FX, `+350` bonus points, and full guard reset afterward).
 
-### 4. AI Opponent Architecture & Training Input History
+### 4. AI Opponent Architecture, Live Frame Advantage Bar & Dummy Record / Playback
 `FightingAIController` (`src/game/ai/aiController.ts`) never cheats — it receives fighter coordinates, distance, and state flags and emits the **exact same `InputFrame`** a human player sends, including occasional **throw attempts** against blocking opponents on Normal and Hard:
 
 | Difficulty | Reaction Window | Block Chance | Attack Chance | Combo Follow-Up | Special Usage |
@@ -258,7 +259,10 @@ return Math.max(2, Math.round(baseDamage * powerMult * defenseMult * scaling));
 | **Normal** | `0.24 – 0.50s` | `44%` | `62%` | `46%` | `28%` |
 | **Hard** | `0.12 – 0.28s` | `74%` | `82%` | `76%` | `46%` |
 
-In **Training Mode**, the dummy obeys the selected practice behavior (`stand`, `crouch`, `block`, or `attack`), SP rapidly regenerates for practicing Supers, and a translucent **Live Input History Ribbon** records your recent directional and button tokens (`→`, `↓ P`, `GRB`, `SP`, `MAX`).
+In **Training Mode**, you get a full fighting-game lab:
+- **Live Frame Data & Advantage Bar (`src/game/combat/frameData.ts`)**: Displays 60 FPS **Startup / Active / Recovery** frame counts, a proportional segmented timeline bar, Counter-Hit (`CH`) and Guard (`BLK`) badges, and color-coded frame advantage (`+F` safe/plus in emerald, `-F` punishable in rose, `KD` for knockdowns).
+- **Dummy Record & Playback (`F2` / `F3`)**: Click **Rec (`F2`)** to temporarily pilot the training dummy (up to 10 seconds / 600 frames) to record blockstrings, sweeps, or specials, then toggle **Play (`F3`)** to loop your recording while practicing parries and punishes.
+- **Input History Ribbon & Practice Modes**: Choose `stand`, `crouch`, `block`, or `attack` behaviors with rapid SP regen and a live **Input History Ribbon** (`→`, `↓ P`, `GRB`, `SP`, `MAX`).
 
 ### 5. Pre-Fight Versus Card & Victory Banter
 `src/data/characters/quotes.ts` powers both the skippable pre-fight **Versus Card** (`VersusCardOverlay.tsx`) before Arcade/Versus/Survival matches and character-specific **Victory Quotes** on the Result screen — including unique rival banter pairs and mirror-match lines for all 8 fighters.
@@ -266,14 +270,17 @@ In **Training Mode**, the dummy obeys the selected practice behavior (`stand`, `
 ### 6. Object Pooling for 60 FPS Performance
 Both **special/super projectiles** (`ProjectileSystem`, pool size 14) and **combat particles** (`EffectsManager`, pool size 150) pre-allocate fixed arrays of slots and toggle `active = true/false` instead of allocating/garbage-collecting objects every punch or explosion.
 
-### 7. Procedural Cel-Shaded Fighter Renderer & Mirror-Match Palettes
+### 7. Procedural Cel-Shaded Fighter Renderer & Unlockable Custom Palettes
 Instead of relying on mismatched placeholder sprites, `FighterRenderer` (`src/game/characters/fighterRenderer.ts`) draws articulated 2D martial-arts rigs using sculpted tapered limbs, cel shadows, specular rim highlights, dark ink outlines, animated dual-segment sashes/headbands/scarves, distinct hairstyles, armor pauldrons, weapons (katana, gauntlets, kunai), squash-and-stretch impact physics, hit flashes, dash/special/super afterimages, strike smear arcs, and jump-scaled contact shadows.
 
-Every fighter also has a dedicated high-contrast alternate colorway (`FIGHTER_ALT_PALETTES` in `src/data/characters/roster.ts`) applied automatically whenever both players select the same character — reflected identically in `CharacterSelectScreen`, `VersusCardOverlay`, `BattleHud`, `FighterPortrait.tsx`, and the in-game Phaser rig.
+Every fighter supports **three distinct colorways** selectable directly on `CharacterSelectScreen`:
+- **Classic Default** (`fighter.palette`) and **Rival Alt** (`FIGHTER_ALT_PALETTES`, also auto-assigned in mirror matches).
+- **Unlockable Master Custom Palette** (`FIGHTER_CUSTOM_PALETTES` — e.g., *Golden Dragon Champion*, *Neon Phantom Shinobi*, *Celestial Eclipse*), unlocked permanently for each fighter when you win a match with them or clear all 3 of their Combo Trials.
 
-### 8. Web Audio Retro Synthesizer & Web Speech Arcade Announcer
+### 8. Web Audio Retro Synthesizer, Arcade Jukebox & Web Speech Announcer
 `ArcadeAudioEngine` (`src/game/audio/audioEngine.ts`) uses pure Web Audio API oscillators (`sawtooth`, `square`, `triangle`, `sine`) and filtered white/brown noise buffers to produce:
 - **5 unique stage compositions** (`STAGE_TRACKS`) plus **subtle per-stage filtered ambient sound beds** (waterfall rush, temple rumble, rooftop breeze, dojo wind, underground pit hum).
+- **Arcade Music Jukebox (`MusicJukeboxScreen.tsx`)**: Access from the Main Menu to audition all 5 soundtracks with a live **16-step synthesizer visualizer**, adjust music volume, and optionally **Pin for Battles** (`jukeboxTrackOverride`) to override stage BGM globally.
 - **Weapon-specific swing SFX** (`katana` steel slice, `kunai` zip, `gauntlets` heavy thud) plus dedicated SFX for **parries**, **counter-hits**, **wall bounces**, dashes, throws/slams, **EX Specials**, **Super Finishers**, **Slow-Mo K.O. bass drops**, and victory/defeat fanfares.
 - Separate `musicGain`, `ambientGain`, and `sfxGain` nodes with automatic unlock on first user gesture for mobile browser audio policies.
 
@@ -284,7 +291,7 @@ Every fighter also has a dedicated high-contrast alternate colorway (`FIGHTER_AL
 - **8-Fighter Single-Elimination Tournament (`src/game/tournament/bracket.ts`, `TournamentBracketScreen.tsx`)**: Play through Quarterfinals, Semifinals, and Grand Final while CPU-vs-CPU bouts automatically resolve around the bracket (and simulate a CPU champion if you're eliminated).
 - **Arcade Ending Epilogues (`src/data/characters/endings.ts`, `ArcadeEndingModal.tsx`)**: Clearing the full Arcade ladder unlocks a unique story ending modal for each of the 8 fighters.
 - **Unlockable Achievements (`src/data/achievements.ts`, `HighScoresScreen.tsx`)**: 10 Bronze/Silver/Gold trophies (*First Blood*, *Combo Artist*, *Parry Master*, *Guard Shatter*, *Wall Breaker*, *Superstar*, *Untouchable*, *Iron Will*, *Arcade Champion*, and *Arena Sovereign*) with live unlock toast notifications and a trophy grid in the High Scores screen.
-- **Versioned Save System (`src/storage/saveSystem.ts`)**: Persists settings (including `announcerEnabled`), **custom P1 keyboard bindings**, **completed Combo Trial IDs**, selected fighters/stage, Arcade & Tournament victories, unlocked achievements, win/loss totals, best Survival streak, and the top 12 High Scores under `legends_of_the_arena_save_v1`. `sanitizeSaveData()` validates and clamps every field so corrupted or outdated `localStorage` data never crashes the app.
+- **Versioned Save System (`src/storage/saveSystem.ts`)**: Persists settings (including `announcerEnabled` & `jukeboxTrackOverride`), **custom P1 keyboard bindings**, **unlocked & selected fighter palettes**, **completed Combo Trial IDs**, selected fighters/stage, Arcade & Tournament victories, unlocked achievements, win/loss totals, best Survival streak, and the top 12 High Scores under `legends_of_the_arena_save_v1`. `sanitizeSaveData()` validates and clamps every field so corrupted or outdated `localStorage` data never crashes the app.
 
 ---
 
@@ -365,7 +372,7 @@ npm install
 # Start development server (http://localhost:3000)
 npm run dev
 
-# Run Vitest unit tests (26 tests: EX specials, combo trials, announcer, combat, guard crush, tournament, achievements, AI, save system)
+# Run Vitest unit tests (29 tests: frame data, custom palettes, jukebox, EX specials, combo trials, announcer, combat, save system)
 npm test
 
 # Type-check with TypeScript

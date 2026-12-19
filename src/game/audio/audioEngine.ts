@@ -1,5 +1,57 @@
 import type { StageId } from '../types';
 
+export interface StageTrackInfo {
+  stageId: StageId;
+  title: string;
+  keyLabel: string;
+  bpm: number;
+  rootHz: number;
+  style: string;
+}
+
+export const STAGE_TRACK_INFO: Record<StageId, StageTrackInfo> = {
+  waterfall_forest: {
+    stageId: 'waterfall_forest',
+    title: 'Emerald Currents',
+    keyLabel: 'D3 Pentatonic',
+    bpm: 126,
+    rootHz: 146.83,
+    style: 'Square Lead · Triangle Bass',
+  },
+  ancient_temple: {
+    stageId: 'ancient_temple',
+    title: 'Ember Taiko Ritual',
+    keyLabel: 'C3 Phrygian',
+    bpm: 118,
+    rootHz: 130.81,
+    style: 'Triangle Lead · Saw Bass',
+  },
+  city_rooftop: {
+    stageId: 'city_rooftop',
+    title: 'Midnight Skyline Drive',
+    keyLabel: 'E3 Synth-Rock',
+    bpm: 136,
+    rootHz: 164.81,
+    style: '90s Arcade Synth-Rock',
+  },
+  mountain_dojo: {
+    stageId: 'mountain_dojo',
+    title: 'Blossom Shamisen',
+    keyLabel: 'G3 Staccato',
+    bpm: 112,
+    rootHz: 196.0,
+    style: 'Shamisen Pluck · Crisp Snare',
+  },
+  underground_arena: {
+    stageId: 'underground_arena',
+    title: 'Iron Pit Overdrive',
+    keyLabel: 'A2 Industrial',
+    bpm: 140,
+    rootHz: 110.0,
+    style: 'Heavy Sawtooth Industrial',
+  },
+};
+
 interface StageMusicTrack {
   bass: number[];
   lead: number[];
@@ -84,6 +136,7 @@ class ArcadeAudioEngine {
   private ambientSource: AudioBufferSourceNode | null = null;
   private ambientFilter: BiquadFilterNode | null = null;
   private stepIdx = 0;
+  private activeTrackStage: StageId | null = null;
 
   private musicVolume = 0.42;
   private sfxVolume = 0.72;
@@ -183,7 +236,12 @@ class ArcadeAudioEngine {
     source.start(now);
   }
 
-  public startStageMusic(bpm = 126, rootHz = 146.83, stageId: StageId = 'waterfall_forest'): void {
+  public startStageMusic(
+    bpm = 126,
+    rootHz = 146.83,
+    stageId: StageId = 'waterfall_forest',
+    withAmbience = true,
+  ): void {
     this.stopMusic();
     if (!this.unlocked) this.unlock();
     const ctx = this.ensureContext();
@@ -192,6 +250,7 @@ class ArcadeAudioEngine {
     const track = STAGE_TRACKS[stageId] ?? STAGE_TRACKS.waterfall_forest;
     const beatMs = Math.round((60 / bpm / 2) * 1000); // 8th notes
     this.stepIdx = 0;
+    this.activeTrackStage = stageId;
 
     this.musicInterval = window.setInterval(() => {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
@@ -235,7 +294,22 @@ class ArcadeAudioEngine {
       this.stepIdx++;
     }, beatMs);
 
-    this.startStageAmbience(stageId);
+    if (withAmbience) {
+      this.startStageAmbience(stageId);
+    }
+  }
+
+  public startJukeboxTrack(stageId: StageId): void {
+    const info = STAGE_TRACK_INFO[stageId] ?? STAGE_TRACK_INFO.waterfall_forest;
+    this.startStageMusic(info.bpm, info.rootHz, info.stageId, false);
+  }
+
+  public getPlaybackState(): { playing: boolean; stageId: StageId | null; step: number } {
+    return {
+      playing: this.musicInterval !== null,
+      stageId: this.activeTrackStage,
+      step: this.stepIdx % 16,
+    };
   }
 
   public startStageAmbience(stageId: StageId): void {
@@ -309,6 +383,7 @@ class ArcadeAudioEngine {
       window.clearInterval(this.musicInterval);
       this.musicInterval = null;
     }
+    this.activeTrackStage = null;
     this.stopAmbience();
   }
 

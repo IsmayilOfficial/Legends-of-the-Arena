@@ -7,6 +7,7 @@ import type {
   GameMode,
   GameSettings,
   HighScoreEntry,
+  PaletteVariant,
   PlayerKeyBindings,
   SaveData,
   StageId,
@@ -25,6 +26,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   survivalHealRatio: 0.35,
   showHitboxes: false,
   announcerEnabled: true,
+  jukeboxTrackOverride: 'stage_default',
 };
 
 export function createDefaultSaveData(): SaveData {
@@ -34,6 +36,8 @@ export function createDefaultSaveData(): SaveData {
     selectedP2: 'akira',
     selectedStage: 'waterfall_forest',
     unlockedFighters: FIGHTER_ROSTER.map((f) => f.id),
+    unlockedCustomPalettes: [],
+    selectedPalettes: {},
     arcadeVictories: 0,
     tournamentVictories: 0,
     unlockedAchievements: [],
@@ -151,6 +155,16 @@ export function sanitizeSaveData(raw: unknown): SaveData {
         ? (obj.selectedStage as StageId)
         : defaults.selectedStage,
     unlockedFighters: Array.from(unlockedSet),
+    unlockedCustomPalettes: Array.isArray(obj.unlockedCustomPalettes)
+      ? Array.from(
+          new Set(
+            obj.unlockedCustomPalettes.filter(
+              (id): id is FighterId => typeof id === 'string' && VALID_FIGHTER_IDS.has(id),
+            ),
+          ),
+        )
+      : [],
+    selectedPalettes: sanitizeSelectedPalettes(obj.selectedPalettes),
     arcadeVictories: Math.max(
       0,
       Math.floor(typeof obj.arcadeVictories === 'number' ? obj.arcadeVictories : 0),
@@ -217,9 +231,32 @@ export function sanitizeSaveData(raw: unknown): SaveData {
         typeof rawSettings.announcerEnabled === 'boolean'
           ? rawSettings.announcerEnabled
           : defaults.settings.announcerEnabled,
+      jukeboxTrackOverride:
+        rawSettings.jukeboxTrackOverride === 'stage_default' ||
+        (typeof rawSettings.jukeboxTrackOverride === 'string' &&
+          VALID_STAGE_IDS.has(rawSettings.jukeboxTrackOverride))
+          ? (rawSettings.jukeboxTrackOverride as StageId | 'stage_default')
+          : 'stage_default',
       keyBindingsP1: sanitizeKeyBindings(rawSettings.keyBindingsP1),
     },
   };
+}
+
+function sanitizeSelectedPalettes(
+  raw: unknown,
+): Partial<Record<FighterId, PaletteVariant>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const obj = raw as Record<string, unknown>;
+  const out: Partial<Record<FighterId, PaletteVariant>> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (
+      VALID_FIGHTER_IDS.has(k) &&
+      (v === 'default' || v === 'alt' || v === 'custom')
+    ) {
+      out[k as FighterId] = v;
+    }
+  }
+  return out;
 }
 
 function sanitizeKeyBindings(raw: unknown): Partial<PlayerKeyBindings> | undefined {

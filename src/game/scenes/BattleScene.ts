@@ -27,6 +27,7 @@ import {
   resolvePushboxSeparation,
   type HitResolutionEvent,
 } from '../combat/combatResolver';
+import { computeMoveFrameData } from '../combat/frameData';
 import { getFighterHitbox, getFighterHurtbox } from '../combat/hitbox';
 import { FighterRenderer } from '../characters/fighterRenderer';
 import { ProjectileSystem } from '../characters/projectileSystem';
@@ -34,6 +35,7 @@ import { EffectsManager } from '../effects/effectsManager';
 import { StageDecorator } from '../stages/stageDecorator';
 import { FightingAIController } from '../ai/aiController';
 import {
+  createEmptyInput,
   KeyboardInputManager,
   mergeInputs,
   virtualTouchInput,
@@ -50,6 +52,7 @@ import type {
   InputFrame,
   InputHistoryEntry,
   MatchResultSummary,
+  PaletteVariant,
   PlayerKeyBindings,
   StageConfig,
   StageId,
@@ -61,7 +64,9 @@ export interface BattleLaunchConfig {
   difficulty: Difficulty;
   p1Id: FighterId;
   p2Id: FighterId;
+  p1Palette?: PaletteVariant;
   stageId: StageId;
+  bgmOverride?: StageId | 'stage_default';
   roundsToWin: 1 | 2 | 3;
   survivalHealRatio: number;
   showHitboxes: boolean;
@@ -126,7 +131,12 @@ export class BattleScene extends Phaser.Scene {
     maxCombo: 0,
     dummyBehavior: 'stand',
     inputHistory: [],
+    dummyRecordingState: 'idle',
+    dummyRecordedFrames: 0,
   };
+  private dummyRecordedFrames: InputFrame[] = [];
+  private dummyPlaybackCursor = 0;
+  private onTrainingHotkey?: (e: KeyboardEvent) => void;
   private fighterTrials: ComboTrialDef[] = [];
   private activeTrialIndex = 0;
   private trialStepIndex = 0;
@@ -175,6 +185,8 @@ export class BattleScene extends Phaser.Scene {
     this.p1Supers = 0;
     this.inputHistorySeq = 0;
     this.lastInputSignature = '';
+    this.dummyRecordedFrames = [];
+    this.dummyPlaybackCursor = 0;
     this.trainingStats = {
       lastHitDamage: 0,
       lastMoveName: '—',
@@ -183,6 +195,8 @@ export class BattleScene extends Phaser.Scene {
       maxCombo: 0,
       dummyBehavior: 'stand',
       inputHistory: [],
+      dummyRecordingState: 'idle',
+      dummyRecordedFrames: 0,
     };
     this.savedTrialIds = new Set(data.completedTrials ?? []);
     if (data.mode === 'combo_trials') {
@@ -228,8 +242,17 @@ export class BattleScene extends Phaser.Scene {
     this.p1 = createFighterEntity(1, p1Config, 390, groundY, 1);
     this.p2 = createFighterEntity(2, p2Config, 890, groundY, -1);
     this.p1.score = this.launch.carryScore || 0;
-    this.p1.useAltPalette = false;
-    this.p2.useAltPalette = this.launch.p1Id === this.launch.p2Id;
+    const chosenP1Palette = this.launch.p1Palette ?? 'default';
+    this.p1.paletteVariant = chosenP1Palette;
+    this.p1.useAltPalette = chosenP1Palette === 'alt';
+
+    if (this.launch.p1Id === this.launch.p2Id) {
+      this.p2.paletteVariant = chosenP1Palette === 'alt' ? 'default' : 'alt';
+      this.p2.useAltPalette = this.p2.paletteVariant === 'alt';
+    } else {
+      this.p2.paletteVariant = 'default';
+      this.p2.useAltPalette = false;
+    }
 
     if (this.launch.mode === 'survival' && this.launch.carryP1Hp !== undefined) {
       this.p1.hp = Math.max(1, Math.min(this.p1.config.maxHp, this.launch.carryP1Hp));
@@ -238,6 +261,7 @@ export class BattleScene extends Phaser.Scene {
 
     if (this.launch.mode === 'training' || this.launch.mode === 'combo_trials') {
       this.p1.energy = MAX_ENERGY;
+      this.p2.energy = MAX_ENERGY;
     }
 
     // 4. Systems & renderers
@@ -251,15 +275,35 @@ export class BattleScene extends Phaser.Scene {
     this.keyboard.setCustomP1Bindings(this.launch.keyBindingsP1);
     this.cameras.main.setZoom(1).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
 
+    if (this.launch.mode === 'training' && typeof window !== 'undefined') {
+      this.onTrainingHotkey = (e: KeyboardEvent) => {
+        if (this.paused) return;
+        if (e.code === 'F2') {
+          e.preventDefault();
+          this.toggleDummyRecord();
+        } else if (e.code === 'F3') {
+          e.preventDefault();
+          this.toggleDummyPlayback();
+        }
+      };
+      window.addEventListener('keydown', this.onTrainingHotkey);
+    }
+
     // Progressive AI scaling in Arcade/Survival
     const aiDiff = this.getEffectiveDifficulty();
     this.ai = new FightingAIController(aiDiff);
 
-    // 5. Audio (unique composition per stage)
+    // 5. Audio (unique composition per stage or Jukebox pinned track)
+    const musicStageId =
+      this.launch.bgmOverride && this.launch.bgmOverride !== 'stage_default'
+        ? this.launch.bgmOverride
+        : this.stageConfig.id;
+    const musicCfg = getStageById(musicStageId);
     arcadeAudio.startStageMusic(
-      this.stageConfig.musicTempoBpm,
-      this.stageConfig.musicRootHz,
-      this.stageConfig.id,
+      musicCfg.musicTempoBpm,
+      musicCfg.musicRootHz,
+      musicCfg.id,
+      true,
     );
     if (this.phase === 'intro') {
       arcadeAudio.playRoundStart();
@@ -309,6 +353,46 @@ export class BattleScene extends Phaser.Scene {
 
   public setTrainingDummyBehavior(behavior: TrainingStats['dummyBehavior']): void {
     this.trainingStats.dummyBehavior = behavior;
+    if (this.trainingStats.dummyRecordingState !== 'idle') {
+      this.trainingStats.dummyRecordingState = 'idle';
+    }
+    this.emitHud();
+  }
+
+  public toggleDummyRecord(): void {
+    if (this.launch.mode !== 'training') return;
+    if (this.trainingStats.dummyRecordingState === 'recording') {
+      this.trainingStats.dummyRecordingState =
+        this.dummyRecordedFrames.length > 0 ? 'playing' : 'idle';
+      this.dummyPlaybackCursor = 0;
+    } else {
+      this.dummyRecordedFrames = [];
+      this.dummyPlaybackCursor = 0;
+      this.trainingStats.dummyRecordedFrames = 0;
+      this.trainingStats.dummyRecordingState = 'recording';
+      this.p2.energy = MAX_ENERGY;
+    }
+    this.emitHud();
+  }
+
+  public toggleDummyPlayback(): void {
+    if (this.launch.mode !== 'training' || this.dummyRecordedFrames.length === 0) return;
+    if (this.trainingStats.dummyRecordingState === 'playing') {
+      this.trainingStats.dummyRecordingState = 'idle';
+    } else {
+      this.dummyPlaybackCursor = 0;
+      this.trainingStats.dummyRecordingState = 'playing';
+      this.p2.energy = MAX_ENERGY;
+    }
+    this.emitHud();
+  }
+
+  public clearDummyRecording(): void {
+    if (this.launch.mode !== 'training') return;
+    this.dummyRecordedFrames = [];
+    this.dummyPlaybackCursor = 0;
+    this.trainingStats.dummyRecordedFrames = 0;
+    this.trainingStats.dummyRecordingState = 'idle';
     this.emitHud();
   }
 
@@ -336,10 +420,12 @@ export class BattleScene extends Phaser.Scene {
     resetFighterForRound(this.p1, 390, 1, this.p1.config.maxHp);
     resetFighterForRound(this.p2, 890, -1, this.p2.config.maxHp);
     this.p1.energy = MAX_ENERGY;
+    this.p2.energy = MAX_ENERGY;
     this.projectiles.clear();
     this.trainingStats.comboHits = 0;
     this.trainingStats.comboTotalDamage = 0;
     this.trainingStats.inputHistory = [];
+    this.trainingStats.frameData = undefined;
     this.lastInputSignature = '';
     if (this.launch.mode === 'combo_trials') {
       this.trialStepIndex = 0;
@@ -382,6 +468,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private cleanup(): void {
+    if (this.onTrainingHotkey && typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.onTrainingHotkey);
+      this.onTrainingHotkey = undefined;
+    }
     this.keyboard?.destroy();
     this.p1Renderer?.destroy();
     this.p2Renderer?.destroy();
@@ -472,27 +562,55 @@ export class BattleScene extends Phaser.Scene {
     const k1 = this.keyboard.readPlayer1(!isVersus);
     const v1 = virtualTouchInput.consumeEdges(1);
     const g1 = gamepadInput.readPlayer(0);
-    const p1Input = mergeInputs(mergeInputs(k1, v1), g1);
+    const rawP1Input = mergeInputs(mergeInputs(k1, v1), g1);
 
     const isPracticeMode =
       this.launch.mode === 'training' || this.launch.mode === 'combo_trials';
-    const p2Input = isVersus
-      ? mergeInputs(
-          mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2)),
-          gamepadInput.readPlayer(1),
-        )
-      : this.phase === 'fight'
-        ? this.ai.decide(
-            this.p2,
-            this.p1,
-            dt,
-            this.launch.mode === 'combo_trials'
-              ? 'stand'
-              : this.launch.mode === 'training'
-                ? this.trainingStats.dummyBehavior
-                : undefined,
-          )
-        : mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2));
+    const recState = this.trainingStats.dummyRecordingState ?? 'idle';
+
+    let p1Input = rawP1Input;
+    let p2Input: InputFrame;
+
+    if (isVersus) {
+      p2Input = mergeInputs(
+        mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2)),
+        gamepadInput.readPlayer(1),
+      );
+    } else if (this.phase === 'fight' && this.launch.mode === 'training' && recState === 'recording') {
+      // During Dummy Recording, player controls P2 directly while P1 rests
+      p1Input = createEmptyInput();
+      p2Input = { ...rawP1Input };
+      if (this.dummyRecordedFrames.length < 600) {
+        this.dummyRecordedFrames.push({ ...rawP1Input });
+        this.trainingStats.dummyRecordedFrames = this.dummyRecordedFrames.length;
+      } else {
+        this.trainingStats.dummyRecordingState = 'playing';
+        this.dummyPlaybackCursor = 0;
+      }
+    } else if (
+      this.phase === 'fight' &&
+      this.launch.mode === 'training' &&
+      recState === 'playing' &&
+      this.dummyRecordedFrames.length > 0
+    ) {
+      p2Input = {
+        ...this.dummyRecordedFrames[this.dummyPlaybackCursor % this.dummyRecordedFrames.length],
+      };
+      this.dummyPlaybackCursor = (this.dummyPlaybackCursor + 1) % this.dummyRecordedFrames.length;
+    } else if (this.phase === 'fight') {
+      p2Input = this.ai.decide(
+        this.p2,
+        this.p1,
+        dt,
+        this.launch.mode === 'combo_trials'
+          ? 'stand'
+          : this.launch.mode === 'training'
+            ? this.trainingStats.dummyBehavior
+            : undefined,
+      );
+    } else {
+      p2Input = mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2));
+    }
 
     // In intro/round_over lock direct fighting inputs
     const combatEnabled = this.phase === 'fight';
@@ -649,6 +767,9 @@ export class BattleScene extends Phaser.Scene {
           this.p1.hp = this.p1.config.maxHp;
         }
         this.p1.energy = Math.min(MAX_ENERGY, this.p1.energy + dt * 40);
+        if (this.launch.mode === 'training') {
+          this.p2.energy = Math.min(MAX_ENERGY, this.p2.energy + dt * 40);
+        }
 
         if (
           this.launch.mode === 'combo_trials' &&
@@ -858,6 +979,15 @@ export class BattleScene extends Phaser.Scene {
       this.trainingStats.comboHits = evt.attacker.comboCount;
       this.trainingStats.comboTotalDamage = evt.attacker.comboDamage;
       this.trainingStats.maxCombo = Math.max(this.trainingStats.maxCombo, evt.attacker.comboCount);
+      if (this.launch.mode === 'training' && !evt.parried && !evt.clashed) {
+        this.trainingStats.frameData = computeMoveFrameData(
+          evt.kind,
+          evt.blocked,
+          Boolean(evt.counterHit),
+          evt.attacker.activeAttack === evt.kind ? evt.attacker.stateTimer : undefined,
+          evt.label || ATTACK_FRAME_DATA[evt.kind].label,
+        );
+      }
     }
 
     // Guided Combo Trial live step check (requires clean connected hit)
@@ -1092,6 +1222,7 @@ export class BattleScene extends Phaser.Scene {
         state: this.p1.state,
         isBlocking: this.p1.state === 'block',
         useAltPalette: this.p1.useAltPalette,
+        paletteVariant: this.p1.paletteVariant,
       },
       p2: {
         id: this.p2.config.id,
@@ -1110,6 +1241,7 @@ export class BattleScene extends Phaser.Scene {
         state: this.p2.state,
         isBlocking: this.p2.state === 'block',
         useAltPalette: this.p2.useAltPalette,
+        paletteVariant: this.p2.paletteVariant,
       },
       training:
         this.launch.mode === 'training' || this.launch.mode === 'combo_trials'

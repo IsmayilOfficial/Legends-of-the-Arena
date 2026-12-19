@@ -547,7 +547,10 @@ export class FighterRenderer {
     ag.clear();
     sg.clear();
 
-    const p = getFighterPalette(f.config.id, f.useAltPalette);
+    const p = getFighterPalette(
+      f.config.id,
+      f.paletteVariant !== 'default' ? f.paletteVariant : f.useAltPalette,
+    );
     const v = f.config.visual;
     const flash = f.hitFlashTimer > 0.04;
     const outline = f.hitFlashTimer > 0 ? 0xffffff : hexToNum(p.outline);

@@ -1,10 +1,16 @@
 import { Trophy } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { evaluateNewAchievements, getAchievementById } from './data/achievements';
-import { buildArcadeLadder, FIGHTER_ROSTER, getFighterById } from './data/characters/roster';
+import {
+  buildArcadeLadder,
+  FIGHTER_ROSTER,
+  getCustomPaletteMeta,
+  getFighterById,
+} from './data/characters/roster';
 import { STAGE_LIST } from './data/stages/stages';
 import { arcadeAudio } from './game/audio/audioEngine';
 import { arcadeAnnouncer } from './game/audio/announcer';
+import { evaluateCustomPaletteUnlocks } from './game/combat/frameData';
 import { ArenaGameController } from './game/systems/gameController';
 import {
   advanceTournamentBracket,
@@ -21,6 +27,7 @@ import type {
   GameSettings,
   HudSnapshot,
   MatchResultSummary,
+  PaletteVariant,
   SaveData,
   StageId,
   TrainingStats,
@@ -44,6 +51,7 @@ import { ComboTrialsScreen } from './ui/screens/ComboTrialsScreen';
 import { HighScoresScreen } from './ui/screens/HighScoresScreen';
 import { LoadingScreen } from './ui/screens/LoadingScreen';
 import { MainMenuScreen } from './ui/screens/MainMenuScreen';
+import { MusicJukeboxScreen } from './ui/screens/MusicJukeboxScreen';
 import { PauseModal } from './ui/screens/PauseModal';
 import { ResultModal } from './ui/screens/ResultModal';
 import { SettingsScreen } from './ui/screens/SettingsScreen';
@@ -189,17 +197,33 @@ export default function App() {
           isNewBest = scored.isNewBest;
         }
         const newlyUnlocked = evaluateNewAchievements(next, summary, tournamentWon);
+        const newPaletteFighters = evaluateCustomPaletteUnlocks(next, summary);
+        const toastLabels: string[] = [];
+
         if (newlyUnlocked.length > 0) {
           next = {
             ...next,
             unlockedAchievements: [...(next.unlockedAchievements ?? []), ...newlyUnlocked],
           };
-          const titles = newlyUnlocked
-            .map((id) => getAchievementById(id)?.title)
-            .filter((t): t is string => Boolean(t));
-          if (titles.length > 0) {
-            setNewlyUnlockedToasts(titles);
+          for (const id of newlyUnlocked) {
+            const t = getAchievementById(id)?.title;
+            if (t) toastLabels.push(t);
           }
+        }
+        if (newPaletteFighters.length > 0) {
+          next = {
+            ...next,
+            unlockedCustomPalettes: [
+              ...(next.unlockedCustomPalettes ?? []),
+              ...newPaletteFighters,
+            ],
+          };
+          for (const fId of newPaletteFighters) {
+            toastLabels.push(`${getCustomPaletteMeta(fId).name} Palette`);
+          }
+        }
+        if (toastLabels.length > 0) {
+          setNewlyUnlockedToasts(toastLabels);
         }
         saveRef.current = next;
         persistSaveData(next);
@@ -251,12 +275,20 @@ export default function App() {
     const controller = new ArenaGameController();
     controllerRef.current = controller;
 
+    const chosenPalette = save.selectedPalettes?.[save.selectedP1] ?? 'default';
+    const validP1Palette: PaletteVariant =
+      chosenPalette === 'custom' && !save.unlockedCustomPalettes.includes(save.selectedP1)
+        ? 'default'
+        : chosenPalette;
+
     const launchConfig: BattleLaunchConfig = {
       mode,
       difficulty: save.settings.difficulty,
       p1Id: save.selectedP1,
       p2Id: battleOpponentId,
+      p1Palette: validP1Palette,
       stageId: battleStageId,
+      bgmOverride: save.settings.jukeboxTrackOverride ?? 'stage_default',
       roundsToWin: save.settings.roundsToWin,
       survivalHealRatio: save.settings.survivalHealRatio,
       showHitboxes: save.settings.showHitboxes,
@@ -264,13 +296,29 @@ export default function App() {
       trialId: activeTrialId,
       completedTrials: save.completedTrials,
       onTrialComplete: (trialId) => {
+        const unlockedNames: string[] = [];
         updateSave((prev) => {
-          if (prev.completedTrials.includes(trialId)) return prev;
+          const nextTrials = prev.completedTrials.includes(trialId)
+            ? prev.completedTrials
+            : [...prev.completedTrials, trialId];
+          const withTrial: SaveData = { ...prev, completedTrials: nextTrials };
+          const newPalettes = evaluateCustomPaletteUnlocks(withTrial);
+          if (newPalettes.length > 0) {
+            for (const fId of newPalettes) {
+              unlockedNames.push(`${getCustomPaletteMeta(fId).name} Palette`);
+            }
+          }
           return {
-            ...prev,
-            completedTrials: [...prev.completedTrials, trialId],
+            ...withTrial,
+            unlockedCustomPalettes: [
+              ...(prev.unlockedCustomPalettes ?? []),
+              ...newPalettes,
+            ],
           };
         });
+        if (unlockedNames.length > 0) {
+          setNewlyUnlockedToasts(unlockedNames);
+        }
       },
       arcadeStageIndex,
       arcadeTotalStages: Math.max(1, arcadeLadder.length),
@@ -546,6 +594,10 @@ export default function App() {
             setReturnScreenFromSettings('menu');
             setScreen('settings');
           }}
+          onOpenJukebox={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('jukebox');
+          }}
           onOpenHighScores={() => {
             arcadeAudio.playMenuClick();
             setScreen('high_scores');
@@ -559,6 +611,18 @@ export default function App() {
           p1Id={save.selectedP1}
           p2Id={save.selectedP2}
           difficulty={save.settings.difficulty}
+          unlockedCustomPalettes={save.unlockedCustomPalettes}
+          selectedPalette={save.selectedPalettes?.[save.selectedP1] ?? 'default'}
+          onSelectPalette={(variant) => {
+            arcadeAudio.playMenuClick();
+            updateSave((prev) => ({
+              ...prev,
+              selectedPalettes: {
+                ...prev.selectedPalettes,
+                [save.selectedP1]: variant,
+              },
+            }));
+          }}
           onChangeP1={(id) => {
             arcadeAudio.playMenuClick();
             updateSave((prev) => ({ ...prev, selectedP1: id }));
@@ -673,6 +737,17 @@ export default function App() {
         />
       )}
 
+      {screen === 'jukebox' && (
+        <MusicJukeboxScreen
+          settings={save.settings}
+          onUpdateSettings={updateSettings}
+          onBack={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('menu');
+          }}
+        />
+      )}
+
       {screen === 'high_scores' && (
         <HighScoresScreen
           save={save}
@@ -700,6 +775,18 @@ export default function App() {
               onResetTraining={() => {
                 arcadeAudio.playMenuClick();
                 controllerRef.current?.resetTrainingPositions();
+              }}
+              onToggleDummyRecord={() => {
+                arcadeAudio.playMenuClick();
+                controllerRef.current?.toggleDummyRecord();
+              }}
+              onToggleDummyPlayback={() => {
+                arcadeAudio.playMenuClick();
+                controllerRef.current?.toggleDummyPlayback();
+              }}
+              onClearDummyRecording={() => {
+                arcadeAudio.playMenuClick();
+                controllerRef.current?.clearDummyRecording();
               }}
               onSelectTrialOffset={(offset) => {
                 arcadeAudio.playMenuClick();
@@ -779,7 +866,7 @@ export default function App() {
           <Trophy className="h-5 w-5 shrink-0 text-amber-300" />
           <div className="text-xs">
             <div className="font-mono-nums text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
-              Achievement Unlocked
+              Reward Unlocked
             </div>
             <div className="font-display text-lg font-extrabold italic text-white">
               {newlyUnlockedToasts.join(' · ')}

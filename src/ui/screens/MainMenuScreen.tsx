@@ -13,6 +13,7 @@ interface MainMenuScreenProps {
   onSelectMode: (mode: GameMode) => void;
   onOpenCharacters: () => void;
   onOpenSettings: () => void;
+  onOpenJukebox: () => void;
   onOpenHighScores: () => void;
 }
 
@@ -25,6 +26,7 @@ export function MainMenuScreen({
   onSelectMode,
   onOpenCharacters,
   onOpenSettings,
+  onOpenJukebox,
   onOpenHighScores,
 }: MainMenuScreenProps) {
   useEffect(() => {
@@ -131,7 +133,7 @@ export function MainMenuScreen({
               </button>
             </div>
 
-            <div className="flex items-center gap-6 pt-2 text-sm font-semibold text-stone-300">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 text-sm font-semibold text-stone-300">
               <button
                 type="button"
                 onClick={onOpenCharacters}
@@ -146,6 +148,14 @@ export function MainMenuScreen({
                 className="hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
               >
                 Settings
+              </button>
+              <span aria-hidden="true" className="text-stone-600">·</span>
+              <button
+                type="button"
+                onClick={onOpenJukebox}
+                className="hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Jukebox
               </button>
               {(arcadeVictories > 0 || bestSurvivalStreak > 0) && (
                 <>

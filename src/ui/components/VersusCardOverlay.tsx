@@ -47,6 +47,7 @@ export function VersusCardOverlay({ hud, onSkip }: VersusCardOverlayProps) {
             <FighterPortrait
               fighterId={hud.p1.id}
               size={112}
+              paletteVariant={hud.p1.paletteVariant}
               className="sm:h-36 sm:w-36"
             />
           </div>
@@ -85,6 +86,7 @@ export function VersusCardOverlay({ hud, onSkip }: VersusCardOverlayProps) {
               size={112}
               flip
               altPalette={Boolean(hud.p2.useAltPalette)}
+              paletteVariant={hud.p2.paletteVariant}
               className="sm:h-36 sm:w-36"
             />
           </div>

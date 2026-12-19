@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, evaluateNewAchievements } from '../../src/data/achievements';
 import { COMBO_TRIALS, getTrialsForFighter } from '../../src/data/comboTrials';
 import { FIGHTER_ENDINGS } from '../../src/data/characters/endings';
-import { FIGHTER_ROSTER, getFighterById } from '../../src/data/characters/roster';
+import {
+  FIGHTER_CUSTOM_PALETTES,
+  FIGHTER_ROSTER,
+  getFighterById,
+  getFighterPalette,
+} from '../../src/data/characters/roster';
 import { getIntroBanter, getVictoryQuote } from '../../src/data/characters/quotes';
+import { STAGE_LIST } from '../../src/data/stages/stages';
+import { arcadeAudio, STAGE_TRACK_INFO } from '../../src/game/audio/audioEngine';
 import { arcadeAnnouncer } from '../../src/game/audio/announcer';
 import {
   ARENA_RIGHT,
@@ -21,6 +28,10 @@ import { GamepadInputManager } from '../../src/game/input/gamepadManager';
 import { createFighterEntity, stepFighterState } from '../../src/game/combat/stateMachine';
 import { getFighterHitbox, getFighterHurtbox, rectsOverlap } from '../../src/game/combat/hitbox';
 import { applyHitToDefender, resolveMeleeExchange } from '../../src/game/combat/combatResolver';
+import {
+  computeMoveFrameData,
+  evaluateCustomPaletteUnlocks,
+} from '../../src/game/combat/frameData';
 import { FightingAIController } from '../../src/game/ai/aiController';
 import {
   advanceTournamentBracket,
@@ -608,5 +619,61 @@ describe('AI Opponent & Save Sanitization', () => {
     });
     expect(clean.completedTrials).toEqual(['kairo_1', 'bruno_2']);
     expect(clean.settings.announcerEnabled).toBe(false);
+  });
+
+  it('computes 60fps Training frame advantage accurately on hit, block, and counter-hit', () => {
+    const punchHit = computeMoveFrameData('punch', false, false);
+    const punchBlock = computeMoveFrameData('punch', true, false);
+    const punchCounter = computeMoveFrameData('punch', false, true);
+    const sweepHit = computeMoveFrameData('sweep', false, false);
+
+    expect(punchHit.startupFrames).toBe(Math.round(ATTACK_FRAME_DATA.punch.startup * 60));
+    expect(punchHit.activeFrames).toBe(Math.round(ATTACK_FRAME_DATA.punch.active * 60));
+    expect(punchHit.recoveryFrames).toBe(Math.round(ATTACK_FRAME_DATA.punch.recovery * 60));
+    expect(punchHit.advantageFrames).toBeGreaterThan(0);
+    expect(punchBlock.advantageFrames).toBeLessThan(punchHit.advantageFrames);
+    expect(punchCounter.advantageFrames).toBeGreaterThan(punchHit.advantageFrames);
+    expect(sweepHit.isKnockdown).toBe(true);
+  });
+
+  it('provides Master custom palettes for all 8 fighters and unlocks via win or 3-trial mastery', () => {
+    for (const fighter of FIGHTER_ROSTER) {
+      expect(FIGHTER_CUSTOM_PALETTES[fighter.id].name.length).toBeGreaterThan(3);
+      expect(getFighterPalette(fighter.id, 'custom').primary).toBe(
+        FIGHTER_CUSTOM_PALETTES[fighter.id].palette.primary,
+      );
+    }
+
+    const kairoTrialIds = getTrialsForFighter('kairo').map((t) => t.id);
+    const saveAfterTrials = sanitizeSaveData({ completedTrials: kairoTrialIds });
+    expect(evaluateCustomPaletteUnlocks(saveAfterTrials)).toContain('kairo');
+
+    const clean = sanitizeSaveData({
+      unlockedCustomPalettes: ['kairo', 'bad_id', 'kairo'],
+      selectedPalettes: { kairo: 'custom', blaze: 'invalid_variant' },
+    });
+    expect(clean.unlockedCustomPalettes).toEqual(['kairo']);
+    expect(clean.selectedPalettes).toEqual({ kairo: 'custom' });
+  });
+
+  it('exposes Jukebox track info for all 5 stages and sanitizes jukeboxTrackOverride', () => {
+    for (const stage of STAGE_LIST) {
+      const info = STAGE_TRACK_INFO[stage.id];
+      expect(info.title.length).toBeGreaterThan(3);
+      expect(info.bpm).toBe(stage.musicTempoBpm);
+    }
+
+    expect(() => arcadeAudio.startJukeboxTrack('city_rooftop')).not.toThrow();
+    expect(arcadeAudio.getPlaybackState().step).toBeGreaterThanOrEqual(0);
+
+    const clean = sanitizeSaveData({
+      settings: { jukeboxTrackOverride: 'mountain_dojo' },
+    });
+    expect(clean.settings.jukeboxTrackOverride).toBe('mountain_dojo');
+
+    const fallback = sanitizeSaveData({
+      settings: { jukeboxTrackOverride: 'nonexistent_stage' },
+    });
+    expect(fallback.settings.jukeboxTrackOverride).toBe('stage_default');
   });
 });

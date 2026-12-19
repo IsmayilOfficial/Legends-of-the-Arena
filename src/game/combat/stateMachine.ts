@@ -19,7 +19,13 @@ import {
   WALL_BOUNCE_VX,
   WALL_BOUNCE_VY,
 } from '../config/constants';
-import type { AttackKind, FighterConfig, FighterPoseState, InputFrame } from '../types';
+import type {
+  AttackKind,
+  FighterConfig,
+  FighterPoseState,
+  InputFrame,
+  PaletteVariant,
+} from '../types';
 
 export interface AfterimageGhost {
   x: number;
@@ -80,6 +86,7 @@ export interface FighterEntity {
   afterimageTimer: number;
   afterimages: AfterimageGhost[];
   useAltPalette: boolean;
+  paletteVariant: PaletteVariant;
 
   // Parry, wall bounce & air juggle state
   parryWindowTimer: number;
@@ -137,6 +144,7 @@ export function createFighterEntity(
     afterimageTimer: 0,
     afterimages: [],
     useAltPalette: false,
+    paletteVariant: 'default',
     parryWindowTimer: 0,
     prevBlockHeld: false,
     prevBackHeld: false,

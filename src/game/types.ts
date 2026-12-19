@@ -25,6 +25,8 @@ export type GameMode =
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
+export type PaletteVariant = 'default' | 'alt' | 'custom';
+
 export type AppScreen =
   | 'loading'
   | 'menu'
@@ -32,6 +34,7 @@ export type AppScreen =
   | 'stage_select'
   | 'tournament_bracket'
   | 'combo_trials'
+  | 'jukebox'
   | 'battle'
   | 'settings'
   | 'high_scores';
@@ -182,11 +185,23 @@ export interface FighterSnapshot {
   state: FighterPoseState;
   isBlocking: boolean;
   useAltPalette?: boolean;
+  paletteVariant?: PaletteVariant;
 }
 
 export interface InputHistoryEntry {
   id: number;
   tokens: string[];
+}
+
+export interface TrainingFrameData {
+  moveName: string;
+  startupFrames: number;
+  activeFrames: number;
+  recoveryFrames: number;
+  advantageFrames: number;
+  isKnockdown: boolean;
+  blocked: boolean;
+  counterHit: boolean;
 }
 
 export interface TrainingStats {
@@ -197,6 +212,9 @@ export interface TrainingStats {
   maxCombo: number;
   dummyBehavior: 'stand' | 'crouch' | 'block' | 'attack';
   inputHistory?: InputHistoryEntry[];
+  frameData?: TrainingFrameData;
+  dummyRecordingState?: 'idle' | 'recording' | 'playing';
+  dummyRecordedFrames?: number;
 }
 
 export interface TrialStepSnapshot {
@@ -305,6 +323,7 @@ export interface GameSettings {
   survivalHealRatio: number;   // 0..1
   showHitboxes: boolean;
   announcerEnabled: boolean;
+  jukeboxTrackOverride?: StageId | 'stage_default';
   keyBindingsP1?: Partial<PlayerKeyBindings>;
 }
 
@@ -314,6 +333,8 @@ export interface SaveData {
   selectedP2: FighterId;
   selectedStage: StageId;
   unlockedFighters: FighterId[];
+  unlockedCustomPalettes: FighterId[];
+  selectedPalettes: Partial<Record<FighterId, PaletteVariant>>;
   arcadeVictories: number;
   tournamentVictories: number;
   unlockedAchievements: string[];

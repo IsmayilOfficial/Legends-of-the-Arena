@@ -57,6 +57,18 @@ export class ArenaGameController {
     this.getBattleScene()?.resetTrainingPositions();
   }
 
+  public toggleDummyRecord(): void {
+    this.getBattleScene()?.toggleDummyRecord();
+  }
+
+  public toggleDummyPlayback(): void {
+    this.getBattleScene()?.toggleDummyPlayback();
+  }
+
+  public clearDummyRecording(): void {
+    this.getBattleScene()?.clearDummyRecording();
+  }
+
   public selectTrialByOffset(offset: number): void {
     this.getBattleScene()?.selectTrialByOffset(offset);
   }
