@@ -35,6 +35,7 @@ import {
   mergeInputs,
   virtualTouchInput,
 } from '../input/inputManager';
+import { gamepadInput } from '../input/gamepadManager';
 import { arcadeAudio } from '../audio/audioEngine';
 import type {
   Difficulty,
@@ -76,6 +77,7 @@ export class BattleScene extends Phaser.Scene {
   private effects!: EffectsManager;
   private stageDecorator!: StageDecorator;
   private hitboxGraphics!: Phaser.GameObjects.Graphics;
+  private superBackdrop!: Phaser.GameObjects.Graphics;
   private keyboard!: KeyboardInputManager;
   private ai!: FightingAIController;
 
@@ -84,6 +86,12 @@ export class BattleScene extends Phaser.Scene {
   private phase: 'intro' | 'fight' | 'round_over' | 'match_over' = 'intro';
   private phaseTimer = 0;
   private hitstopTimer = 0;
+  private slowMoTimer = 0;
+  private superFreezeTimer = 0;
+  private superBannerAlpha = 0;
+  private targetCamZoom = 1;
+  private targetCamX = GAME_WIDTH / 2;
+  private targetCamY = GAME_HEIGHT / 2;
   private bannerText = 'ROUND 1';
   private bannerSubtext = '';
   private paused = false;
@@ -112,6 +120,12 @@ export class BattleScene extends Phaser.Scene {
     this.phase = 'intro';
     this.phaseTimer = 0;
     this.hitstopTimer = 0;
+    this.slowMoTimer = 0;
+    this.superFreezeTimer = 0;
+    this.superBannerAlpha = 0;
+    this.targetCamZoom = 1;
+    this.targetCamX = GAME_WIDTH / 2;
+    this.targetCamY = GAME_HEIGHT / 2;
     this.paused = false;
     this.winnerPlayer = null;
     this.bannerText = 'ROUND 1';
@@ -175,7 +189,9 @@ export class BattleScene extends Phaser.Scene {
     this.projectiles = new ProjectileSystem(this, 14);
     this.effects = new EffectsManager(this, 150);
     this.hitboxGraphics = this.add.graphics().setDepth(38);
+    this.superBackdrop = this.add.graphics().setDepth(16);
     this.keyboard = new KeyboardInputManager();
+    this.cameras.main.setZoom(1).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
 
     // Progressive AI scaling in Arcade/Survival
     const aiDiff = this.getEffectiveDifficulty();
@@ -246,11 +262,51 @@ export class BattleScene extends Phaser.Scene {
     this.effects?.destroy();
     this.stageDecorator?.destroy();
     this.hitboxGraphics?.destroy();
+    this.superBackdrop?.destroy();
     virtualTouchInput.clearAll();
   }
 
   update(_time: number, rawDeltaMs: number): void {
-    const dt = Math.min(rawDeltaMs / 1000, MAX_DT);
+    const rawDt = Math.min(rawDeltaMs / 1000, MAX_DT);
+
+    // Pause toggle via controller Start button
+    if (gamepadInput.consumePausePressed()) {
+      this.setPaused(!this.paused);
+    }
+
+    // Smooth camera punch-in / reset clamped to viewport bounds so no black edges show
+    const cam = this.cameras.main;
+    const smooth = Math.min(1, rawDt * 7.5);
+    const nextZoom = cam.zoom + (this.targetCamZoom - cam.zoom) * smooth;
+    cam.setZoom(nextZoom);
+    const halfW = GAME_WIDTH / (2 * nextZoom);
+    const halfH = GAME_HEIGHT / (2 * nextZoom);
+    const clampedX = Math.max(halfW, Math.min(GAME_WIDTH - halfW, this.targetCamX));
+    const clampedY = Math.max(halfH, Math.min(GAME_HEIGHT - halfH, this.targetCamY));
+    cam.scrollX += (clampedX - halfW - cam.scrollX) * smooth;
+    cam.scrollY += (clampedY - halfH - cam.scrollY) * smooth;
+
+    // Fade super dark backdrop smoothly
+    if (this.superBannerAlpha > 0 && this.superFreezeTimer <= 0) {
+      this.superBannerAlpha = Math.max(0, this.superBannerAlpha - rawDt * 2.4);
+    }
+    this.superBackdrop.clear();
+    if (this.superBannerAlpha > 0.01) {
+      this.superBackdrop.fillStyle(0x05030a, this.superBannerAlpha * 0.72);
+      this.superBackdrop.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    }
+
+    // Time-dilation slow-motion for dramatic K.O. finishes
+    let dt = rawDt;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+      dt = rawDt * 0.24;
+      if (this.slowMoTimer === 0) {
+        this.targetCamZoom = 1;
+        this.targetCamX = GAME_WIDTH / 2;
+        this.targetCamY = GAME_HEIGHT / 2;
+      }
+    }
 
     // Always animate stage ambiance lightly even during pause/intro
     if (!this.paused) {
@@ -263,22 +319,39 @@ export class BattleScene extends Phaser.Scene {
 
     this.effects.update(dt);
 
-    // Brief 30-80ms hitstop freeze on impactful hits
-    if (this.hitstopTimer > 0) {
-      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+    // Cinematic Super freeze pauses arena momentarily while backdrop & aura flash
+    if (this.superFreezeTimer > 0) {
+      this.superFreezeTimer = Math.max(0, this.superFreezeTimer - rawDt);
+      if (this.superFreezeTimer === 0) {
+        this.targetCamZoom = 1;
+        this.targetCamX = GAME_WIDTH / 2;
+        this.targetCamY = GAME_HEIGHT / 2;
+      }
       this.renderFrame();
       this.keyboard.endFrame();
       return;
     }
 
-    // Read inputs
+    // Brief 30-80ms hitstop freeze on impactful hits
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
+      this.renderFrame();
+      this.keyboard.endFrame();
+      return;
+    }
+
+    // Read inputs (keyboard + multi-touch + Web Gamepad API)
     const isVersus = this.launch.mode === 'versus';
     const k1 = this.keyboard.readPlayer1(!isVersus);
     const v1 = virtualTouchInput.consumeEdges(1);
-    const p1Input = mergeInputs(k1, v1);
+    const g1 = gamepadInput.readPlayer(0);
+    const p1Input = mergeInputs(mergeInputs(k1, v1), g1);
 
     const p2Input = isVersus
-      ? mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2))
+      ? mergeInputs(
+          mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2)),
+          gamepadInput.readPlayer(1),
+        )
       : this.phase === 'fight'
         ? this.ai.decide(
             this.p2,
@@ -323,24 +396,43 @@ export class BattleScene extends Phaser.Scene {
           this.effects.spawnDustPuff(f.x, f.groundY, 8);
         },
         onAttackStart: (f: FighterEntity, kind: string) => {
-          if (kind === 'special') {
+          const weapon = f.config.visual.weapon ?? 'none';
+          if (kind === 'super') {
+            arcadeAudio.playSuper();
+            this.superFreezeTimer = 0.42;
+            this.superBannerAlpha = 1;
+            this.targetCamZoom = 1.18;
+            this.targetCamX = f.x;
+            this.targetCamY = Math.max(240, f.y - 115);
+            this.effects.spawnCallout(
+              `SUPER! ${f.config.superName.toUpperCase()}`,
+              f.x,
+              f.y - 216,
+              '#fde047',
+              '34px',
+            );
+            this.effects.screenFlash(0xfbbf24, 0.32, 0.16);
+          } else if (kind === 'special') {
             arcadeAudio.playSpecial();
           } else if (kind === 'throw') {
-            arcadeAudio.playSwing(true);
+            arcadeAudio.playSwing(true, weapon);
             this.effects.spawnDustPuff(f.x + f.facing * 18, f.groundY, 6);
           } else if (kind === 'uppercut') {
-            arcadeAudio.playSwing(true);
+            arcadeAudio.playSwing(true, weapon);
             this.effects.spawnDustPuff(f.x, f.groundY, 9);
             this.effects.shake(0.005, 80);
           } else if (kind === 'sweep') {
-            arcadeAudio.playSwing(true);
+            arcadeAudio.playSwing(true, weapon);
             this.effects.spawnDustPuff(f.x + f.facing * 24, f.groundY, 10);
           } else {
-            arcadeAudio.playSwing(kind === 'heavy_kick');
+            arcadeAudio.playSwing(kind === 'heavy_kick', weapon);
           }
         },
         onSpecialTrigger: (f: FighterEntity) => {
-          this.handleSpecialExecution(f);
+          this.handleSpecialExecution(f, false);
+        },
+        onSuperTrigger: (f: FighterEntity) => {
+          this.handleSpecialExecution(f, true);
         },
       };
 
@@ -413,36 +505,42 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private handleSpecialExecution(f: FighterEntity): void {
+  private handleSpecialExecution(f: FighterEntity, isSuper = false): void {
     const opp = f.player === 1 ? this.p2 : this.p1;
-    const auraColor = parseInt(f.config.palette.aura.replace('#', ''), 16);
-    this.effects.screenFlash(auraColor, 0.22, 0.14);
-    this.effects.spawnCallout(
-      f.config.specialName.toUpperCase(),
-      f.x,
-      f.y - 196,
-      f.config.palette.aura,
-      '26px',
-    );
-    this.effects.shake(0.008, 120);
+    const auraColor = isSuper
+      ? 0xfbbf24
+      : parseInt(f.config.palette.aura.replace('#', ''), 16);
+    this.effects.screenFlash(auraColor, isSuper ? 0.34 : 0.22, isSuper ? 0.2 : 0.14);
+    if (!isSuper) {
+      this.effects.spawnCallout(
+        f.config.specialName.toUpperCase(),
+        f.x,
+        f.y - 196,
+        f.config.palette.aura,
+        '26px',
+      );
+    }
+    this.effects.shake(isSuper ? 0.018 : 0.008, isSuper ? 220 : 120);
 
     if (f.config.specialKind === 'shadow_strike') {
       // Shadow teleports cleanly behind opponent
-      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, 18, false);
+      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, isSuper ? 32 : 18, false);
       const targetOffset = opp.facing * -96;
       f.x = Math.max(ARENA_LEFT + 30, Math.min(ARENA_RIGHT - 30, opp.x + targetOffset));
       f.facing = opp.x >= f.x ? 1 : -1;
-      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, 20, false);
+      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, isSuper ? 36 : 20, false);
+      if (isSuper) this.projectiles.spawnFromFighter(f, true);
     } else if (f.config.specialKind === 'crescent_kick') {
-      f.vy = -660;
+      f.vy = isSuper ? -720 : -660;
       f.grounded = false;
-      f.vx = f.facing * 240;
-      this.projectiles.spawnFromFighter(f);
+      f.vx = f.facing * (isSuper ? 300 : 240);
+      this.projectiles.spawnFromFighter(f, isSuper);
     } else if (f.config.specialKind === 'bear_lariat') {
-      f.vx = f.facing * 520;
+      f.vx = f.facing * (isSuper ? 680 : 520);
+      if (isSuper) this.projectiles.spawnFromFighter(f, true);
     } else {
       // Projectile-based specials (Kairo, Bruno, Akira, Ryuzen, Blaze)
-      this.projectiles.spawnFromFighter(f);
+      this.projectiles.spawnFromFighter(f, isSuper);
     }
   }
 
@@ -464,16 +562,22 @@ export class BattleScene extends Phaser.Scene {
       this.effects.screenFlash(0xfde047, 0.16, 0.1);
       this.effects.spawnCallout(`THROW! -${evt.damage}`, evt.hitX, evt.hitY - 40, '#fde047', '32px');
     } else {
-      arcadeAudio.playHit(evt.kind === 'heavy_kick' || evt.kind === 'special' || evt.isKo);
+      const isSuper = evt.kind === 'super';
+      const isSpecialOrSuper = evt.kind === 'special' || isSuper;
+      arcadeAudio.playHit(evt.kind === 'heavy_kick' || isSpecialOrSuper || evt.isKo);
       this.effects.spawnHitSparks(
         evt.hitX,
         evt.hitY,
-        evt.kind === 'special' ? auraColor : 0xfbbf24,
-        evt.kind === 'special' ? 26 : evt.kind === 'heavy_kick' ? 20 : 14,
+        isSuper ? 0xfbbf24 : evt.kind === 'special' ? auraColor : 0xfbbf24,
+        isSuper ? 34 : evt.kind === 'special' ? 26 : evt.kind === 'heavy_kick' ? 20 : 14,
         false,
       );
-      if (evt.kind === 'special' || evt.kind === 'heavy_kick') {
-        this.effects.screenFlash(evt.kind === 'special' ? auraColor : 0xffffff, 0.2, 0.1);
+      if (isSpecialOrSuper || evt.kind === 'heavy_kick') {
+        this.effects.screenFlash(
+          isSuper ? 0xfbbf24 : evt.kind === 'special' ? auraColor : 0xffffff,
+          isSuper ? 0.28 : 0.2,
+          isSuper ? 0.14 : 0.1,
+        );
       }
       const label =
         evt.comboCount >= 2 ? `${evt.comboCount} HIT · -${evt.damage}` : `-${evt.damage}`;
@@ -481,8 +585,8 @@ export class BattleScene extends Phaser.Scene {
         label,
         evt.hitX,
         evt.hitY - 30,
-        evt.kind === 'special' ? evt.attacker.config.palette.aura : '#fde047',
-        evt.comboCount >= 3 ? '34px' : '26px',
+        isSuper ? '#fde047' : evt.kind === 'special' ? evt.attacker.config.palette.aura : '#fde047',
+        isSuper || evt.comboCount >= 3 ? '36px' : '26px',
       );
     }
 
@@ -523,7 +627,6 @@ export class BattleScene extends Phaser.Scene {
         this.bannerSubtext = `${this.p1.config.name.toUpperCase()} WINS`;
       }
       this.bannerText = timeout ? 'TIME OVER' : 'K.O.!';
-      arcadeAudio.playKo();
     } else if (roundWinner === 2) {
       this.p2.roundsWon++;
       this.roundsLost++;
@@ -533,15 +636,24 @@ export class BattleScene extends Phaser.Scene {
       this.p1.stateTimer = 0;
       this.bannerText = timeout ? 'TIME OVER' : 'K.O.!';
       this.bannerSubtext = `${this.p2.config.name.toUpperCase()} WINS`;
-      arcadeAudio.playKo();
     } else {
       this.bannerText = 'DRAW';
       this.bannerSubtext = 'DOUBLE K.O.';
-      arcadeAudio.playKo();
     }
 
-    this.effects.screenFlash(0xffffff, 0.35, 0.18);
-    this.effects.shake(0.018, 280);
+    if (timeout) {
+      arcadeAudio.playKo();
+    } else {
+      // Dramatic slow-motion K.O. finish + camera punch-in on the fighters
+      this.slowMoTimer = 1.05;
+      this.targetCamZoom = 1.24;
+      this.targetCamX = (this.p1.x + this.p2.x) * 0.5;
+      this.targetCamY = Math.max(260, Math.min(this.p1.y, this.p2.y) - 110);
+      arcadeAudio.playSlowMoKo();
+    }
+
+    this.effects.screenFlash(0xffffff, 0.42, 0.22);
+    this.effects.shake(0.022, 320);
     this.emitHud();
   }
 
@@ -550,6 +662,12 @@ export class BattleScene extends Phaser.Scene {
     this.timer = ROUND_TIME_SECONDS;
     this.phase = 'intro';
     this.phaseTimer = 0;
+    this.slowMoTimer = 0;
+    this.superFreezeTimer = 0;
+    this.superBannerAlpha = 0;
+    this.targetCamZoom = 1;
+    this.targetCamX = GAME_WIDTH / 2;
+    this.targetCamY = GAME_HEIGHT / 2;
     this.bannerText = `ROUND ${this.roundNumber}`;
     this.bannerSubtext = '';
     this.projectiles.clear();

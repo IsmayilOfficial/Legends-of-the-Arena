@@ -393,6 +393,7 @@ export default function App() {
   const p1SpecialReady = hud
     ? hud.p1.energy >= getFighterById(hud.p1.id).specialCost
     : false;
+  const p1SuperReady = hud ? hud.p1.energy >= hud.p1.maxEnergy : false;
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#0d0b10]">
@@ -524,6 +525,7 @@ export default function App() {
               scale={save.settings.touchControlScale}
               opacity={save.settings.touchControlOpacity}
               specialReady={p1SpecialReady}
+              superReady={p1SuperReady}
             />
           )}
 

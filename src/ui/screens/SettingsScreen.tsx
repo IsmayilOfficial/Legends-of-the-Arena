@@ -214,12 +214,15 @@ export function SettingsScreen({
 
         {/* Controls Reference & Save Reset */}
         <section className="flex flex-wrap items-center justify-between gap-4 border border-stone-800 bg-[#15111a] p-5 md:col-span-2 text-xs text-stone-300">
-          <div className="space-y-1">
+          <div className="space-y-1.5 leading-relaxed">
             <div>
-              <strong className="text-amber-300">P1 (Solo / Versus):</strong> WASD Move · F/G/J Punch · H/K Light Kick · T/L Heavy Kick · Shift Block · E/U Special
+              <strong className="text-amber-300">P1 (Solo / Versus):</strong> WASD Move · Double-Tap Dash/Backdash · J/F Punch · K/G Light Kick · L/H Heavy Kick · S+J Uppercut · S+L Sweep · O/V Throw · Shift Block · U/E Special · B or S+U Super (100 SP)
             </div>
             <div>
-              <strong className="text-sky-300">P2 (Versus):</strong> Arrows Move · J/Num1 Punch · K/Num2 Light Kick · L/Num3 Heavy Kick · R-Shift Block · U/Num4 Special
+              <strong className="text-sky-300">P2 (Versus):</strong> Arrows Move · Double-Tap Dash · J/Num1 Punch · K/Num2 Light Kick · L/Num3 Heavy Kick · P/Num5 Throw · R-Shift Block · U/Num4 Special · Num6 Super (100 SP)
+            </div>
+            <div>
+              <strong className="text-emerald-300">Gamepad / Fightstick:</strong> D-Pad/Stick Move · X Punch · A Light Kick · B Heavy Kick · Y Special · LB Block · RB Throw · LT/RT Super · Start Pause
             </div>
           </div>
           <button

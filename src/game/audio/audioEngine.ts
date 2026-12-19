@@ -78,8 +78,11 @@ const STAGE_TRACKS: Record<StageId, StageMusicTrack> = {
 class ArcadeAudioEngine {
   private ctx: AudioContext | null = null;
   private musicGain: GainNode | null = null;
+  private ambientGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private musicInterval: number | null = null;
+  private ambientSource: AudioBufferSourceNode | null = null;
+  private ambientFilter: BiquadFilterNode | null = null;
   private stepIdx = 0;
 
   private musicVolume = 0.42;
@@ -95,8 +98,10 @@ class ArcadeAudioEngine {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.musicGain = this.ctx.createGain();
+      this.ambientGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
       this.musicGain.connect(this.ctx.destination);
+      this.ambientGain.connect(this.ctx.destination);
       this.sfxGain.connect(this.ctx.destination);
       this.applyVolumes();
     }
@@ -120,9 +125,10 @@ class ArcadeAudioEngine {
   }
 
   private applyVolumes(): void {
-    if (!this.ctx || !this.musicGain || !this.sfxGain) return;
+    if (!this.ctx || !this.musicGain || !this.ambientGain || !this.sfxGain) return;
     const now = this.ctx.currentTime;
     this.musicGain.gain.setTargetAtTime(this.muted ? 0 : this.musicVolume * 0.24, now, 0.03);
+    this.ambientGain.gain.setTargetAtTime(this.muted ? 0 : Math.max(0.02, this.musicVolume * 0.14), now, 0.06);
     this.sfxGain.gain.setTargetAtTime(this.muted ? 0 : this.sfxVolume * 0.45, now, 0.02);
   }
 
@@ -228,6 +234,74 @@ class ArcadeAudioEngine {
       }
       this.stepIdx++;
     }, beatMs);
+
+    this.startStageAmbience(stageId);
+  }
+
+  public startStageAmbience(stageId: StageId): void {
+    this.stopAmbience();
+    const ctx = this.ensureContext();
+    if (!ctx || !this.ambientGain) return;
+
+    // 2-second seamless filtered noise bed unique to each arena environment
+    const len = ctx.sampleRate * 2;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      // Slightly brown-smoothed noise for natural water/wind/rumble texture
+      last = (last + 0.04 * white) / 1.04;
+      data[i] = last * 3.1;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    if (stageId === 'waterfall_forest') {
+      filter.type = 'bandpass';
+      filter.frequency.value = 680;
+      filter.Q.value = 0.65;
+    } else if (stageId === 'ancient_temple') {
+      filter.type = 'lowpass';
+      filter.frequency.value = 310;
+    } else if (stageId === 'city_rooftop') {
+      filter.type = 'bandpass';
+      filter.frequency.value = 1150;
+      filter.Q.value = 1.2;
+    } else if (stageId === 'mountain_dojo') {
+      filter.type = 'bandpass';
+      filter.frequency.value = 520;
+      filter.Q.value = 1.5;
+    } else {
+      // underground_arena pit hum
+      filter.type = 'lowpass';
+      filter.frequency.value = 165;
+    }
+
+    src.connect(filter);
+    filter.connect(this.ambientGain);
+    src.start();
+    this.ambientSource = src;
+    this.ambientFilter = filter;
+  }
+
+  public stopAmbience(): void {
+    if (this.ambientSource) {
+      try {
+        this.ambientSource.stop();
+      } catch {
+        // Ignore already-stopped nodes
+      }
+      this.ambientSource.disconnect();
+      this.ambientSource = null;
+    }
+    if (this.ambientFilter) {
+      this.ambientFilter.disconnect();
+      this.ambientFilter = null;
+    }
   }
 
   public stopMusic(): void {
@@ -235,6 +309,7 @@ class ArcadeAudioEngine {
       window.clearInterval(this.musicInterval);
       this.musicInterval = null;
     }
+    this.stopAmbience();
   }
 
   public playMenuClick(): void {
@@ -263,7 +338,22 @@ class ArcadeAudioEngine {
     this.playNoise(0.16, 0.34, 1500);
   }
 
-  public playSwing(heavy = false): void {
+  public playSwing(heavy = false, weapon: 'katana' | 'gauntlets' | 'kunai' | 'none' = 'none'): void {
+    if (weapon === 'katana') {
+      this.playTone(1450, 620, heavy ? 0.14 : 0.09, 'triangle', 0.14, this.sfxGain);
+      this.playNoise(heavy ? 0.11 : 0.07, 0.2, 4600);
+      return;
+    }
+    if (weapon === 'kunai') {
+      this.playTone(1900, 980, 0.065, 'sine', 0.12, this.sfxGain);
+      this.playNoise(0.06, 0.16, 5200);
+      return;
+    }
+    if (weapon === 'gauntlets') {
+      this.playTone(heavy ? 120 : 165, 58, heavy ? 0.14 : 0.09, 'sawtooth', 0.2, this.sfxGain);
+      this.playNoise(heavy ? 0.14 : 0.09, 0.24, 900);
+      return;
+    }
     this.playNoise(heavy ? 0.14 : 0.08, heavy ? 0.22 : 0.14, heavy ? 1100 : 2100);
   }
 
@@ -281,6 +371,19 @@ class ArcadeAudioEngine {
     this.playTone(220, 920, 0.24, 'sawtooth', 0.36, this.sfxGain);
     this.playTone(165, 580, 0.28, 'square', 0.22, this.sfxGain);
     this.playNoise(0.22, 0.28, 2800);
+  }
+
+  public playSuper(): void {
+    this.playTone(110, 880, 0.42, 'sawtooth', 0.48, this.sfxGain);
+    this.playTone(220, 1175, 0.38, 'square', 0.28, this.sfxGain);
+    this.playTone(65, 42, 0.52, 'sine', 0.5, this.sfxGain);
+    this.playNoise(0.35, 0.36, 3600);
+  }
+
+  public playSlowMoKo(): void {
+    this.playTone(280, 38, 0.95, 'sawtooth', 0.62, this.sfxGain);
+    this.playTone(140, 28, 1.05, 'sine', 0.65, this.sfxGain);
+    this.playNoise(0.65, 0.48, 950);
   }
 
   public playKo(): void {

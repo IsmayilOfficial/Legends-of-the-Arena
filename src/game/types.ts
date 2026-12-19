@@ -47,6 +47,7 @@ export type FighterPoseState =
   | 'hitstun'
   | 'knockdown'
   | 'special'
+  | 'super'
   | 'victory'
   | 'defeat';
 
@@ -57,7 +58,8 @@ export type AttackKind =
   | 'uppercut'
   | 'sweep'
   | 'throw'
-  | 'special';
+  | 'special'
+  | 'super';
 
 export type SpecialKind =
   | 'energy_wave'      // Kairo: glowing dragon-palm ki wave
@@ -90,6 +92,7 @@ export interface FighterConfig {
   origin: string;
   bio: string;
   specialName: string;
+  superName: string;
   specialKind: SpecialKind;
   specialCost: number;
   unlockByDefault: boolean;
@@ -141,6 +144,7 @@ export interface InputFrame {
   lightKick: boolean;
   heavyKick: boolean;
   special: boolean;
+  super: boolean;
   throw: boolean;
   // Edge-triggered actions
   jumpPressed: boolean;
@@ -148,6 +152,7 @@ export interface InputFrame {
   lightKickPressed: boolean;
   heavyKickPressed: boolean;
   specialPressed: boolean;
+  superPressed: boolean;
   throwPressed: boolean;
 }
 

@@ -1,4 +1,5 @@
 import { getFighterById } from '../../data/characters/roster';
+import { getVictoryQuote } from '../../data/characters/quotes';
 import type { MatchResultSummary } from '../../game/types';
 import { FighterPortrait } from '../components/FighterPortrait';
 
@@ -20,6 +21,8 @@ export function ResultModal({
   onReturnMenu,
 }: ResultModalProps) {
   const winnerCfg = getFighterById(summary.winnerId);
+  const loserId = summary.winnerId === summary.p1Id ? summary.p2Id : summary.p1Id;
+  const victoryQuote = getVictoryQuote(summary.winnerId, loserId);
   const heading = summary.arcadeCompleted
     ? 'CHAMPION!'
     : summary.mode === 'versus'
@@ -52,6 +55,9 @@ export function ResultModal({
         <div className="mt-2 font-display text-2xl font-bold italic text-white">
           {winnerCfg.name} — {winnerCfg.title}
         </div>
+        <blockquote className="mt-2 border-l-2 border-amber-400/80 bg-[#1b1522] px-3 py-2 text-xs italic leading-relaxed text-amber-100/90">
+          “{victoryQuote}”
+        </blockquote>
 
         <div className="mt-4 grid grid-cols-3 gap-2 border-y border-stone-800 py-3 text-center">
           <div>

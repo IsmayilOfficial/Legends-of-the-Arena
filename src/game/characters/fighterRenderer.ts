@@ -345,19 +345,20 @@ function computePose(f: FighterEntity): Pose {
     return pose;
   }
 
-  if (f.state === 'special') {
-    const d = ATTACK_FRAME_DATA.special;
+  if (f.state === 'special' || f.state === 'super') {
+    const isSuper = f.state === 'super';
+    const d = isSuper ? ATTACK_FRAME_DATA.super : ATTACK_FRAME_DATA.special;
     const isHit = st >= d.startup && st < d.startup + d.active;
     const windup = st < d.startup;
-    const ext = windup ? -0.4 : isHit ? 1 : 0.45;
+    const ext = windup ? -0.45 : isHit ? 1.12 : 0.5;
 
     pose.expression = 'shout';
-    pose.bodyOffsetX = ext * 18;
-    pose.torsoLean = 0.28 * ext;
-    pose.specialAura = isHit ? 1 : windup ? 0.65 : 0.35;
-    pose.backFoot = { x: -48, y: -4 };
-    pose.frontFoot = { x: 48, y: -4 };
-    pose.frontKnee = { x: 36, y: -40 };
+    pose.bodyOffsetX = ext * 20;
+    pose.torsoLean = 0.32 * ext;
+    pose.specialAura = isSuper ? 1.5 : isHit ? 1 : windup ? 0.65 : 0.35;
+    pose.backFoot = { x: -52, y: -4 };
+    pose.frontFoot = { x: 52, y: -4 };
+    pose.frontKnee = { x: 40, y: -40 };
     if (f.config.specialKind === 'crescent_kick') {
       pose.torsoLean = -0.35;
       pose.frontKnee = { x: 46, y: -102 };
@@ -366,14 +367,14 @@ function computePose(f: FighterEntity): Pose {
     } else if (f.config.specialKind === 'blade_arc' || f.config.specialKind === 'shadow_strike') {
       pose.frontShoulder = { x: 18, y: -132 };
       pose.frontElbow = { x: 48, y: -124 };
-      pose.frontHand = { x: 90, y: -130 };
+      pose.frontHand = { x: 96, y: -130 };
       pose.slashArc = { kind: 'katana', alpha: 1 };
     } else {
       pose.backElbow = { x: 18, y: -122 };
       pose.backHand = { x: 58, y: -126 };
       pose.frontElbow = { x: 44, y: -118 };
-      pose.frontHand = { x: 94, y: -124 };
-      pose.slashArc = { kind: 'special', alpha: isHit ? 1 : 0.55 };
+      pose.frontHand = { x: 98, y: -124 };
+      pose.slashArc = { kind: 'special', alpha: isHit ? 1 : 0.65 };
     }
     return pose;
   }

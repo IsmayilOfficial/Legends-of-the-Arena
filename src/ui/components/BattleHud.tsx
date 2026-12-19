@@ -35,6 +35,8 @@ export function BattleHud({
   const p2Cfg = getFighterById(hud.p2.id);
   const p1SpecialReady = hud.p1.energy >= p1Cfg.specialCost;
   const p2SpecialReady = hud.p2.energy >= p2Cfg.specialCost;
+  const p1SuperReady = hud.p1.energy >= hud.p1.maxEnergy;
+  const p2SuperReady = hud.p2.energy >= hud.p2.maxEnergy;
 
   const isTimerLow = hud.mode !== 'training' && hud.timer <= 10;
 
@@ -95,19 +97,25 @@ export function BattleHud({
                 <div className="relative h-2.5 flex-1 overflow-hidden border border-stone-950 bg-stone-950/85 sm:h-3">
                   <div
                     className={`h-full ${
-                      p1SpecialReady
-                        ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300'
-                        : 'bg-sky-700'
+                      p1SuperReady
+                        ? 'bg-gradient-to-r from-amber-400 via-yellow-200 to-orange-400'
+                        : p1SpecialReady
+                          ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300'
+                          : 'bg-sky-700'
                     }`}
                     style={{ width: `${p1EnergyPct}%` }}
                   />
                 </div>
                 <span
                   className={`font-display text-xs font-bold tracking-wider whitespace-nowrap ${
-                    p1SpecialReady ? 'text-cyan-300' : 'text-stone-400'
+                    p1SuperReady
+                      ? 'text-amber-300'
+                      : p1SpecialReady
+                        ? 'text-cyan-300'
+                        : 'text-stone-400'
                   }`}
                 >
-                  {p1SpecialReady ? 'SP READY' : 'SP'}
+                  {p1SuperReady ? 'SUPER MAX' : p1SpecialReady ? 'SP READY' : 'SP'}
                 </span>
               </div>
             </div>
@@ -200,19 +208,25 @@ export function BattleHud({
                 <div className="relative h-2.5 flex-1 overflow-hidden border border-stone-950 bg-stone-950/85 sm:h-3">
                   <div
                     className={`ml-auto h-full ${
-                      p2SpecialReady
-                        ? 'bg-gradient-to-l from-sky-400 via-cyan-300 to-amber-300'
-                        : 'bg-sky-700'
+                      p2SuperReady
+                        ? 'bg-gradient-to-l from-amber-400 via-yellow-200 to-orange-400'
+                        : p2SpecialReady
+                          ? 'bg-gradient-to-l from-sky-400 via-cyan-300 to-amber-300'
+                          : 'bg-sky-700'
                     }`}
                     style={{ width: `${p2EnergyPct}%` }}
                   />
                 </div>
                 <span
                   className={`font-display text-xs font-bold tracking-wider whitespace-nowrap ${
-                    p2SpecialReady ? 'text-cyan-300' : 'text-stone-400'
+                    p2SuperReady
+                      ? 'text-amber-300'
+                      : p2SpecialReady
+                        ? 'text-cyan-300'
+                        : 'text-stone-400'
                   }`}
                 >
-                  {p2SpecialReady ? 'SP READY' : 'SP'}
+                  {p2SuperReady ? 'SUPER MAX' : p2SpecialReady ? 'SP READY' : 'SP'}
                 </span>
               </div>
             </div>

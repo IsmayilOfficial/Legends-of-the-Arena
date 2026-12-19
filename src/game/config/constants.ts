@@ -12,6 +12,7 @@ export const MAX_DT = 0.05;
 
 export const ROUND_TIME_SECONDS = 99;
 export const MAX_ENERGY = 100;
+export const SUPER_ENERGY_COST = 100;
 export const BASE_HURTBOX_WIDTH = 72;
 export const BASE_HURTBOX_HEIGHT = 178;
 export const CROUCH_HURTBOX_HEIGHT = 114;
@@ -206,6 +207,29 @@ export const ATTACK_FRAME_DATA: Record<AttackKind, AttackFrameData> = {
     boxHeight: 74,
     causesKnockdown: true,
     shakeIntensity: 0.016,
+    hitHeight: 'mid',
+  },
+  super: {
+    label: 'Super Finisher',
+    startup: 0.22,
+    active: 0.26,
+    recovery: 0.34,
+    damage: 38,
+    chipDamage: 9,
+    knockbackX: 540,
+    knockbackY: -540,
+    hitstun: 0.72,
+    blockstun: 0.34,
+    hitstop: 0.115,
+    energyGainAttacker: 0,
+    energyGainDefender: 14,
+    scoreValue: 1500,
+    rangeX: 196,
+    offsetY: -118,
+    boxWidth: 152,
+    boxHeight: 118,
+    causesKnockdown: true,
+    shakeIntensity: 0.024,
     hitHeight: 'mid',
   },
 };

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getFighterById } from '../../src/data/characters/roster';
-import { ATTACK_FRAME_DATA } from '../../src/game/config/constants';
+import { FIGHTER_ROSTER, getFighterById } from '../../src/data/characters/roster';
+import { getVictoryQuote } from '../../src/data/characters/quotes';
+import { ATTACK_FRAME_DATA, SUPER_ENERGY_COST } from '../../src/game/config/constants';
 import { createEmptyInput } from '../../src/game/input/inputManager';
+import { GamepadInputManager } from '../../src/game/input/gamepadManager';
 import { createFighterEntity, stepFighterState } from '../../src/game/combat/stateMachine';
 import { getFighterHitbox, getFighterHurtbox, rectsOverlap } from '../../src/game/combat/hitbox';
 import { applyHitToDefender, resolveMeleeExchange } from '../../src/game/combat/combatResolver';
@@ -247,5 +249,72 @@ describe('AI Opponent & Save Sanitization', () => {
       const alt = getFighterPalette(fighter.id, true);
       expect(alt.primary).not.toBe(def.primary);
     }
+  });
+
+  it('triggers Super Finisher only at max SP, drains meter, grants invulnerability, and deals super damage', () => {
+    const p1 = createFighterEntity(1, getFighterById('kairo'), 400, 618, 1);
+    const p2 = createFighterEntity(2, getFighterById('blaze'), 500, 618, -1);
+
+    const superInput = createEmptyInput();
+    superInput.super = true;
+    superInput.superPressed = true;
+
+    // Below 100 SP: must NOT trigger super
+    p1.energy = SUPER_ENERGY_COST - 1;
+    stepFighterState(p1, superInput, p2.x, 0.016, true);
+    expect(p1.state).not.toBe('super');
+    expect(p1.energy).toBeGreaterThanOrEqual(SUPER_ENERGY_COST - 1);
+    expect(p1.energy).toBeLessThan(SUPER_ENERGY_COST);
+
+    // At 100 SP: triggers super, drains energy to 0, grants startup invulnerability
+    p1.energy = SUPER_ENERGY_COST;
+    let triggered = false;
+    stepFighterState(p1, superInput, p2.x, 0.016, true, {
+      onSuperTrigger: () => {
+        triggered = true;
+      },
+    });
+    expect(p1.state).toBe('super');
+    expect(p1.activeAttack).toBe('super');
+    expect(p1.energy).toBe(0);
+    expect(p1.invulnerableTimer).toBeGreaterThan(0);
+    expect(triggered).toBe(false);
+
+    stepFighterState(p1, createEmptyInput(), p2.x, ATTACK_FRAME_DATA.super.startup + 0.02, true, {
+      onSuperTrigger: () => {
+        triggered = true;
+      },
+    });
+    expect(triggered).toBe(true);
+
+    // Super hit deals heavy super damage
+    const hpBefore = p2.hp;
+    const evt = applyHitToDefender(p1, p2, createEmptyInput(), 'super', 480, 510);
+    expect(evt.blocked).toBe(false);
+    expect(evt.damage).toBeGreaterThanOrEqual(30);
+    expect(hpBefore - p2.hp).toBe(evt.damage);
+  });
+
+  it('returns rival-specific banter and valid general victory quotes for all 8 fighters', () => {
+    expect(getVictoryQuote('kairo', 'blaze')).toContain('Blaze');
+    expect(getVictoryQuote('bruno', 'viktor')).toContain('Viktor');
+    for (const winner of FIGHTER_ROSTER) {
+      for (const loser of FIGHTER_ROSTER) {
+        const quote = getVictoryQuote(winner.id, loser.id);
+        expect(typeof quote).toBe('string');
+        expect(quote.length).toBeGreaterThan(10);
+      }
+    }
+  });
+
+  it('GamepadInputManager safely returns an empty InputFrame when no gamepad API is present', () => {
+    const gm = new GamepadInputManager();
+    const frame = gm.readPlayer(0);
+    expect(frame.left).toBe(false);
+    expect(frame.right).toBe(false);
+    expect(frame.punch).toBe(false);
+    expect(frame.super).toBe(false);
+    expect(frame.superPressed).toBe(false);
+    expect(gm.consumePausePressed()).toBe(false);
   });
 });

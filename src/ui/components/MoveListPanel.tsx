@@ -62,6 +62,13 @@ export function MoveListPanel({ fighterId, onClose }: MoveListPanelProps) {
       data: ATTACK_FRAME_DATA.special,
       note: `Costs ${fighter.specialCost} SP · cancels from any landed normal`,
     },
+    {
+      name: `SUPER: ${fighter.superName}`,
+      input: 'B  (or S + U)',
+      touch: 'MAX',
+      data: ATTACK_FRAME_DATA.super,
+      note: 'Requires 100 SP · cinematic dark freeze & massive finisher wave',
+    },
   ];
 
   return (

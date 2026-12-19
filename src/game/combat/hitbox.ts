@@ -64,6 +64,7 @@ export function getFighterHitbox(f: FighterBoxInput): Rect | null {
     'sweep',
     'throw',
     'special',
+    'super',
   ];
   if (!attackStates.includes(f.state)) return null;
 

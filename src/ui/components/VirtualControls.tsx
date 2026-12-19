@@ -5,15 +5,18 @@ interface VirtualControlsProps {
   scale: number;
   opacity: number;
   specialReady: boolean;
+  superReady: boolean;
 }
 
 export function VirtualControls({
   scale,
   opacity,
   specialReady,
+  superReady,
 }: VirtualControlsProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
+  const activeSpecialAction = useRef<'special' | 'super'>('special');
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const [pressedActions, setPressedActions] = useState<Record<string, boolean>>({});
 
@@ -140,17 +143,41 @@ export function VirtualControls({
         </button>
         <button
           type="button"
-          {...bindActionButton('special')}
-          className={`flex h-14 w-14 items-center justify-center rounded-full border-2 font-display text-sm font-extrabold tracking-wider transition-transform ${
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const targetAction: 'special' | 'super' = superReady ? 'super' : 'special';
+            activeSpecialAction.current = targetAction;
+            setPressedActions((prev) => ({ ...prev, special: true }));
+            virtualTouchInput.setAction(1, targetAction, true);
+          }}
+          onPointerUp={(e) => {
+            e.preventDefault();
+            setPressedActions((prev) => ({ ...prev, special: false }));
+            virtualTouchInput.setAction(1, activeSpecialAction.current, false);
+            virtualTouchInput.setAction(1, 'special', false);
+            virtualTouchInput.setAction(1, 'super', false);
+          }}
+          onPointerCancel={() => {
+            setPressedActions((prev) => ({ ...prev, special: false }));
+            virtualTouchInput.setAction(1, activeSpecialAction.current, false);
+            virtualTouchInput.setAction(1, 'special', false);
+            virtualTouchInput.setAction(1, 'super', false);
+          }}
+          className={`flex h-14 w-14 items-center justify-center rounded-full border-2 font-display text-xs font-extrabold tracking-wider transition-transform ${
             pressedActions.special
-              ? 'scale-92 border-white bg-cyan-400 text-stone-950'
-              : specialReady
-                ? 'border-cyan-200 bg-cyan-500/75 text-stone-950 shadow-[0_0_16px_rgba(34,211,238,0.65)]'
-                : 'border-stone-500/70 bg-stone-950/65 text-stone-400'
+              ? superReady
+                ? 'scale-92 border-white bg-amber-300 text-stone-950'
+                : 'scale-92 border-white bg-cyan-400 text-stone-950'
+              : superReady
+                ? 'border-amber-200 bg-amber-400/90 text-stone-950 shadow-[0_0_20px_rgba(251,191,36,0.8)]'
+                : specialReady
+                  ? 'border-cyan-200 bg-cyan-500/75 text-stone-950 shadow-[0_0_16px_rgba(34,211,238,0.65)]'
+                  : 'border-stone-500/70 bg-stone-950/65 text-stone-400'
           }`}
           style={{ touchAction: 'none' }}
         >
-          SP
+          {superReady ? 'MAX' : 'SP'}
         </button>
 
         <button
