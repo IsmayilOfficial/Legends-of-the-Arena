@@ -92,3 +92,50 @@ export function evaluateCustomPaletteUnlocks(
 
   return newlyUnlocked;
 }
+
+export function evaluateGalleryUnlocks(
+  save: SaveData,
+  summary?: MatchResultSummary,
+): FighterId[] {
+  const owned = new Set<FighterId>(save.unlockedGallery ?? ['kairo']);
+  const newlyUnlocked: FighterId[] = [];
+
+  const grant = (fighterId: FighterId) => {
+    if (!owned.has(fighterId)) {
+      owned.add(fighterId);
+      newlyUnlocked.push(fighterId);
+    }
+  };
+
+  grant('kairo');
+
+  if (summary && summary.won && summary.mode !== 'training' && summary.mode !== 'combo_trials') {
+    grant(summary.p1Id);
+    grant(summary.p2Id);
+  }
+
+  for (const paletteId of save.unlockedCustomPalettes ?? []) {
+    grant(paletteId);
+  }
+
+  const clearedTrials = new Set(save.completedTrials ?? []);
+  const fighterIds: FighterId[] = [
+    'kairo',
+    'bruno',
+    'akira',
+    'viktor',
+    'maya',
+    'ryuzen',
+    'blaze',
+    'shadow',
+  ];
+  for (const id of fighterIds) {
+    const trials = getTrialsForFighter(id);
+    if (trials.some((t) => clearedTrials.has(t.id))) {
+      grant(id);
+    }
+  }
+
+  return newlyUnlocked;
+}
+

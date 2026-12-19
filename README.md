@@ -129,6 +129,7 @@ src/
 │   ├── comboTrials.ts             # 24 guided Combo Trials (3 per fighter: Easy / Medium / Hard)
 │   ├── characters/
 │   │   ├── roster.ts              # 8-fighter stats, Default/Alt/Master palettes, super names, arcade ladder
+│   │   ├── lore.ts                # Expanded fighter biographies, styles, measurements & victory pose notes
 │   │   ├── quotes.ts              # Victory quotes, rival banter & pre-fight intro lines
 │   │   └── endings.ts             # Arcade Champion epilogue endings for all 8 fighters
 │   └── stages/stages.ts           # 5-stage artwork paths, groundY, audio tempo/pitch
@@ -147,6 +148,7 @@ src/
 │   │   └── gamepadManager.ts      # Web Gamepad API adapter (Xbox / PlayStation / Fightsticks)
 │   ├── characters/
 │   │   ├── fighterRenderer.ts     # Articulated cel-shaded fighter rig renderer (incl. gold EX/Super afterimages)
+│   │   ├── gallerySpriteRenderer.ts # 4-angle turnaround sprite sheet & animated victory pose Canvas 2D renderer
 │   │   └── projectileSystem.ts    # Object-pooled special, EX & super finisher projectiles
 │   ├── effects/effectsManager.ts  # Pooled hit sparks, dust puffs, screen flash, callouts
 │   ├── stages/stageDecorator.ts   # Per-stage live atmospheric particle/lighting layer
@@ -158,12 +160,12 @@ src/
 │   │   └── BattleScene.ts         # 60 FPS loop, Versus intro, Combo Trials validator, Training dummy recorder, slow-mo K.O.
 │   └── systems/gameController.ts  # Clean React <-> Phaser bridge (isolated canvas host)
 ├── platform/mobile/capacitor.ts   # Native detection, landscape fullscreen, back button
-├── storage/saveSystem.ts          # Versioned localStorage save, achievements, custom palettes, Jukebox BGM & custom keys
+├── storage/saveSystem.ts          # Versioned localStorage save, achievements, custom palettes, Gallery dossiers, Jukebox BGM & custom keys
 └── ui/
     ├── components/                # ArcadeLogo, FighterPortrait, BattleHud (HP/SP/GRD/Frame Data/Trial checklist), VersusCardOverlay, MoveListPanel, VirtualControls, CrtOverlay
-    └── screens/                   # Loading, MainMenu, CharacterSelect, StageSelect, TournamentBracket, ComboTrials, MusicJukebox, ArcadeEndingModal, Pause, Result, Settings, HighScores
+    └── screens/                   # Loading, MainMenu, CharacterSelect, StageSelect, TournamentBracket, ComboTrials, Gallery, MusicJukebox, ArcadeEndingModal, Pause, Result, Settings, HighScores
 docs/media/                        # Captured screenshots, gameplay GIF & MP4 walkthrough
-tests/unit/combat.test.ts          # 29 Vitest unit tests (frame data, custom palettes, jukebox, EX specials, combo trials, combat, save)
+tests/unit/combat.test.ts          # 30 Vitest unit tests (gallery, lore, frame data, custom palettes, jukebox, EX specials, combo trials, combat, save)
 ```
 
 ### Data Flow Diagram
@@ -291,7 +293,11 @@ Every fighter supports **three distinct colorways** selectable directly on `Char
 - **8-Fighter Single-Elimination Tournament (`src/game/tournament/bracket.ts`, `TournamentBracketScreen.tsx`)**: Play through Quarterfinals, Semifinals, and Grand Final while CPU-vs-CPU bouts automatically resolve around the bracket (and simulate a CPU champion if you're eliminated).
 - **Arcade Ending Epilogues (`src/data/characters/endings.ts`, `ArcadeEndingModal.tsx`)**: Clearing the full Arcade ladder unlocks a unique story ending modal for each of the 8 fighters.
 - **Unlockable Achievements (`src/data/achievements.ts`, `HighScoresScreen.tsx`)**: 10 Bronze/Silver/Gold trophies (*First Blood*, *Combo Artist*, *Parry Master*, *Guard Shatter*, *Wall Breaker*, *Superstar*, *Untouchable*, *Iron Will*, *Arcade Champion*, and *Arena Sovereign*) with live unlock toast notifications and a trophy grid in the High Scores screen.
-- **Versioned Save System (`src/storage/saveSystem.ts`)**: Persists settings (including `announcerEnabled` & `jukeboxTrackOverride`), **custom P1 keyboard bindings**, **unlocked & selected fighter palettes**, **completed Combo Trial IDs**, selected fighters/stage, Arcade & Tournament victories, unlocked achievements, win/loss totals, best Survival streak, and the top 12 High Scores under `legends_of_the_arena_save_v1`. `sanitizeSaveData()` validates and clamps every field so corrupted or outdated `localStorage` data never crashes the app.
+- **Unlockable Fighter Gallery (`src/data/characters/lore.ts`, `gallerySpriteRenderer.ts`, `GalleryScreen.tsx`)**: Accessible directly from the Main Menu (`Gallery (X/8)`). Kairo starts unlocked, and each remaining fighter's dossier unlocks automatically when you win a match with them, defeat them in combat, or clear one of their Combo Trials. Each unlocked exhibit offers:
+  - **Turnaround Sprite Sheets**: 4 orthographic angles (`Front`, `3/4 Right`, `Back`, `3/4 Left`) + 6 keyframe combat poses (`Idle`, `Strike`, `Kick`, `Anti-Air`, `Special`, `Victory`) with blueprint grid toggle, palette switcher, and PNG export.
+  - **Live Animated Victory Poses**: 60 FPS interactive pose stage with fighter-specific victory animations, `0.5×` slow-motion toggle, mirror flip, frame inspection, and victory fanfare audio preview.
+  - **Lore & Bio Dossiers**: Full character biographies, fighting styles, measurements, rival quotes, and Arcade Champion epilogues.
+- **Versioned Save System (`src/storage/saveSystem.ts`)**: Persists settings (including `announcerEnabled` & `jukeboxTrackOverride`), **custom P1 keyboard bindings**, **unlocked & selected fighter palettes**, **unlocked Gallery dossiers**, **completed Combo Trial IDs**, selected fighters/stage, Arcade & Tournament victories, unlocked achievements, win/loss totals, best Survival streak, and the top 12 High Scores under `legends_of_the_arena_save_v1`. `sanitizeSaveData()` validates and clamps every field so corrupted or outdated `localStorage` data never crashes the app.
 
 ---
 
@@ -372,7 +378,7 @@ npm install
 # Start development server (http://localhost:3000)
 npm run dev
 
-# Run Vitest unit tests (29 tests: frame data, custom palettes, jukebox, EX specials, combo trials, announcer, combat, save system)
+# Run Vitest unit tests (30 tests: gallery, lore, frame data, custom palettes, jukebox, EX specials, combo trials, announcer, combat, save system)
 npm test
 
 # Type-check with TypeScript

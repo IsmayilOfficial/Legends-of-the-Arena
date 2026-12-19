@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, evaluateNewAchievements } from '../../src/data/achievements';
 import { COMBO_TRIALS, getTrialsForFighter } from '../../src/data/comboTrials';
 import { FIGHTER_ENDINGS } from '../../src/data/characters/endings';
+import { FIGHTER_LORE } from '../../src/data/characters/lore';
 import {
   FIGHTER_CUSTOM_PALETTES,
   FIGHTER_ROSTER,
   getFighterById,
   getFighterPalette,
 } from '../../src/data/characters/roster';
+import {
+  ACTION_SHEET_FRAMES,
+  TURNAROUND_ANGLES,
+} from '../../src/game/characters/gallerySpriteRenderer';
 import { getIntroBanter, getVictoryQuote } from '../../src/data/characters/quotes';
 import { STAGE_LIST } from '../../src/data/stages/stages';
 import { arcadeAudio, STAGE_TRACK_INFO } from '../../src/game/audio/audioEngine';
@@ -31,6 +36,7 @@ import { applyHitToDefender, resolveMeleeExchange } from '../../src/game/combat/
 import {
   computeMoveFrameData,
   evaluateCustomPaletteUnlocks,
+  evaluateGalleryUnlocks,
 } from '../../src/game/combat/frameData';
 import { FightingAIController } from '../../src/game/ai/aiController';
 import {
@@ -675,5 +681,53 @@ describe('AI Opponent & Save Sanitization', () => {
       settings: { jukeboxTrackOverride: 'nonexistent_stage' },
     });
     expect(fallback.settings.jukeboxTrackOverride).toBe('stage_default');
+  });
+
+  it('provides lore bios, turnaround sheet specs, and Gallery dossier unlock progression for all 8 fighters', () => {
+    expect(TURNAROUND_ANGLES).toHaveLength(4);
+    expect(ACTION_SHEET_FRAMES).toHaveLength(6);
+
+    for (const fighter of FIGHTER_ROSTER) {
+      const lore = FIGHTER_LORE[fighter.id];
+      expect(lore.fullName.length).toBeGreaterThan(3);
+      expect(lore.fightingStyle.length).toBeGreaterThan(3);
+      expect(lore.backstory.length).toBeGreaterThanOrEqual(2);
+      expect(lore.victoryPoseName.length).toBeGreaterThan(3);
+      expect(lore.unlockHint.length).toBeGreaterThan(5);
+    }
+
+    const baseSave = sanitizeSaveData(null);
+    expect(baseSave.unlockedGallery).toEqual(['kairo']);
+
+    const afterWin = evaluateGalleryUnlocks(baseSave, {
+      mode: 'arcade',
+      difficulty: 'normal',
+      won: true,
+      winnerName: 'Maya',
+      winnerId: 'maya',
+      p1Id: 'maya',
+      p2Id: 'ryuzen',
+      score: 6400,
+      roundsWon: 2,
+      roundsLost: 0,
+      maxCombo: 4,
+      perfectRounds: 0,
+      survivalWins: 0,
+      arcadeCompleted: false,
+      stageId: 'city_rooftop',
+      newHighScore: false,
+    });
+    expect(afterWin).toContain('maya');
+    expect(afterWin).toContain('ryuzen');
+
+    const afterTrial = evaluateGalleryUnlocks(
+      sanitizeSaveData({ completedTrials: ['akira_1'] }),
+    );
+    expect(afterTrial).toContain('akira');
+
+    const clean = sanitizeSaveData({
+      unlockedGallery: ['blaze', 'invalid_fighter', 'blaze'],
+    });
+    expect(clean.unlockedGallery).toEqual(['kairo', 'blaze']);
   });
 });

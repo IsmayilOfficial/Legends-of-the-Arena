@@ -35,6 +35,7 @@ export type AppScreen =
   | 'tournament_bracket'
   | 'combo_trials'
   | 'jukebox'
+  | 'gallery'
   | 'battle'
   | 'settings'
   | 'high_scores';
@@ -334,6 +335,7 @@ export interface SaveData {
   selectedStage: StageId;
   unlockedFighters: FighterId[];
   unlockedCustomPalettes: FighterId[];
+  unlockedGallery: FighterId[];
   selectedPalettes: Partial<Record<FighterId, PaletteVariant>>;
   arcadeVictories: number;
   tournamentVictories: number;

@@ -37,6 +37,7 @@ export function createDefaultSaveData(): SaveData {
     selectedStage: 'waterfall_forest',
     unlockedFighters: FIGHTER_ROSTER.map((f) => f.id),
     unlockedCustomPalettes: [],
+    unlockedGallery: ['kairo'],
     selectedPalettes: {},
     arcadeVictories: 0,
     tournamentVictories: 0,
@@ -164,6 +165,21 @@ export function sanitizeSaveData(raw: unknown): SaveData {
           ),
         )
       : [],
+    unlockedGallery: Array.from(
+      new Set<FighterId>([
+        'kairo',
+        ...(Array.isArray(obj.unlockedGallery)
+          ? obj.unlockedGallery.filter(
+              (id): id is FighterId => typeof id === 'string' && VALID_FIGHTER_IDS.has(id),
+            )
+          : []),
+        ...(Array.isArray(obj.unlockedCustomPalettes)
+          ? obj.unlockedCustomPalettes.filter(
+              (id): id is FighterId => typeof id === 'string' && VALID_FIGHTER_IDS.has(id),
+            )
+          : []),
+      ]),
+    ),
     selectedPalettes: sanitizeSelectedPalettes(obj.selectedPalettes),
     arcadeVictories: Math.max(
       0,

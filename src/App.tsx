@@ -10,7 +10,10 @@ import {
 import { STAGE_LIST } from './data/stages/stages';
 import { arcadeAudio } from './game/audio/audioEngine';
 import { arcadeAnnouncer } from './game/audio/announcer';
-import { evaluateCustomPaletteUnlocks } from './game/combat/frameData';
+import {
+  evaluateCustomPaletteUnlocks,
+  evaluateGalleryUnlocks,
+} from './game/combat/frameData';
 import { ArenaGameController } from './game/systems/gameController';
 import {
   advanceTournamentBracket,
@@ -48,6 +51,7 @@ import { VirtualControls } from './ui/components/VirtualControls';
 import { ArcadeEndingModal } from './ui/screens/ArcadeEndingModal';
 import { CharacterSelectScreen } from './ui/screens/CharacterSelectScreen';
 import { ComboTrialsScreen } from './ui/screens/ComboTrialsScreen';
+import { GalleryScreen } from './ui/screens/GalleryScreen';
 import { HighScoresScreen } from './ui/screens/HighScoresScreen';
 import { LoadingScreen } from './ui/screens/LoadingScreen';
 import { MainMenuScreen } from './ui/screens/MainMenuScreen';
@@ -198,6 +202,7 @@ export default function App() {
         }
         const newlyUnlocked = evaluateNewAchievements(next, summary, tournamentWon);
         const newPaletteFighters = evaluateCustomPaletteUnlocks(next, summary);
+        const newGalleryFighters = evaluateGalleryUnlocks(next, summary);
         const toastLabels: string[] = [];
 
         if (newlyUnlocked.length > 0) {
@@ -220,6 +225,18 @@ export default function App() {
           };
           for (const fId of newPaletteFighters) {
             toastLabels.push(`${getCustomPaletteMeta(fId).name} Palette`);
+          }
+        }
+        if (newGalleryFighters.length > 0) {
+          next = {
+            ...next,
+            unlockedGallery: [
+              ...(next.unlockedGallery ?? ['kairo']),
+              ...newGalleryFighters,
+            ],
+          };
+          for (const fId of newGalleryFighters) {
+            toastLabels.push(`${getFighterById(fId).name} Gallery Dossier`);
           }
         }
         if (toastLabels.length > 0) {
@@ -303,16 +320,22 @@ export default function App() {
             : [...prev.completedTrials, trialId];
           const withTrial: SaveData = { ...prev, completedTrials: nextTrials };
           const newPalettes = evaluateCustomPaletteUnlocks(withTrial);
-          if (newPalettes.length > 0) {
-            for (const fId of newPalettes) {
-              unlockedNames.push(`${getCustomPaletteMeta(fId).name} Palette`);
-            }
+          const newGallery = evaluateGalleryUnlocks(withTrial);
+          for (const fId of newPalettes) {
+            unlockedNames.push(`${getCustomPaletteMeta(fId).name} Palette`);
+          }
+          for (const fId of newGallery) {
+            unlockedNames.push(`${getFighterById(fId).name} Gallery Dossier`);
           }
           return {
             ...withTrial,
             unlockedCustomPalettes: [
               ...(prev.unlockedCustomPalettes ?? []),
               ...newPalettes,
+            ],
+            unlockedGallery: [
+              ...(prev.unlockedGallery ?? ['kairo']),
+              ...newGallery,
             ],
           };
         });
@@ -574,6 +597,7 @@ export default function App() {
           muted={save.settings.muted}
           arcadeVictories={save.arcadeVictories}
           bestSurvivalStreak={save.bestSurvivalStreak}
+          unlockedGalleryCount={save.unlockedGallery?.length ?? 1}
           onToggleMute={toggleMute}
           onQuickPlay={handleQuickPlay}
           onSelectMode={(selectedMode) => {
@@ -588,6 +612,10 @@ export default function App() {
           onOpenCharacters={() => {
             arcadeAudio.playMenuClick();
             setScreen('character_select');
+          }}
+          onOpenGallery={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('gallery');
           }}
           onOpenSettings={() => {
             arcadeAudio.playMenuClick();
@@ -741,6 +769,16 @@ export default function App() {
         <MusicJukeboxScreen
           settings={save.settings}
           onUpdateSettings={updateSettings}
+          onBack={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('menu');
+          }}
+        />
+      )}
+
+      {screen === 'gallery' && (
+        <GalleryScreen
+          save={save}
           onBack={() => {
             arcadeAudio.playMenuClick();
             setScreen('menu');

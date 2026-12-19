@@ -8,10 +8,12 @@ interface MainMenuScreenProps {
   muted: boolean;
   arcadeVictories: number;
   bestSurvivalStreak: number;
+  unlockedGalleryCount: number;
   onToggleMute: () => void;
   onQuickPlay: () => void;
   onSelectMode: (mode: GameMode) => void;
   onOpenCharacters: () => void;
+  onOpenGallery: () => void;
   onOpenSettings: () => void;
   onOpenJukebox: () => void;
   onOpenHighScores: () => void;
@@ -21,10 +23,12 @@ export function MainMenuScreen({
   muted,
   arcadeVictories,
   bestSurvivalStreak,
+  unlockedGalleryCount,
   onToggleMute,
   onQuickPlay,
   onSelectMode,
   onOpenCharacters,
+  onOpenGallery,
   onOpenSettings,
   onOpenJukebox,
   onOpenHighScores,
@@ -144,10 +148,10 @@ export function MainMenuScreen({
               <span aria-hidden="true" className="text-stone-600">·</span>
               <button
                 type="button"
-                onClick={onOpenSettings}
+                onClick={onOpenGallery}
                 className="hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
               >
-                Settings
+                Gallery ({unlockedGalleryCount}/8)
               </button>
               <span aria-hidden="true" className="text-stone-600">·</span>
               <button
@@ -156,6 +160,14 @@ export function MainMenuScreen({
                 className="hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
               >
                 Jukebox
+              </button>
+              <span aria-hidden="true" className="text-stone-600">·</span>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Settings
               </button>
               {(arcadeVictories > 0 || bestSurvivalStreak > 0) && (
                 <>
