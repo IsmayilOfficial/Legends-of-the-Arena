@@ -4,6 +4,7 @@ import { getFighterById } from '../../data/characters/roster';
 import type { HudSnapshot, TrainingStats } from '../../game/types';
 import { FighterPortrait } from './FighterPortrait';
 import { MoveListPanel } from './MoveListPanel';
+import { VersusCardOverlay } from './VersusCardOverlay';
 
 interface BattleHudProps {
   hud: HudSnapshot;
@@ -12,6 +13,7 @@ interface BattleHudProps {
   onPause: () => void;
   onChangeDummyBehavior: (b: TrainingStats['dummyBehavior']) => void;
   onResetTraining: () => void;
+  onSkipVersusIntro?: () => void;
 }
 
 export function BattleHud({
@@ -21,6 +23,7 @@ export function BattleHud({
   onPause,
   onChangeDummyBehavior,
   onResetTraining,
+  onSkipVersusIntro,
 }: BattleHudProps) {
   const [showMoves, setShowMoves] = useState(false);
   const p1Pct = Math.max(0, Math.min(100, (hud.p1.hp / hud.p1.maxHp) * 100));
@@ -30,6 +33,8 @@ export function BattleHud({
 
   const p1EnergyPct = Math.max(0, Math.min(100, (hud.p1.energy / hud.p1.maxEnergy) * 100));
   const p2EnergyPct = Math.max(0, Math.min(100, (hud.p2.energy / hud.p2.maxEnergy) * 100));
+  const p1GuardPct = Math.max(0, Math.min(100, (hud.p1.guard / hud.p1.maxGuard) * 100));
+  const p2GuardPct = Math.max(0, Math.min(100, (hud.p2.guard / hud.p2.maxGuard) * 100));
 
   const p1Cfg = getFighterById(hud.p1.id);
   const p2Cfg = getFighterById(hud.p2.id);
@@ -107,15 +112,31 @@ export function BattleHud({
                   />
                 </div>
                 <span
-                  className={`font-display text-xs font-bold tracking-wider whitespace-nowrap ${
+                  className={`font-display text-xs font-bold tracking-wider whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
                     p1SuperReady
                       ? 'text-amber-300'
                       : p1SpecialReady
                         ? 'text-cyan-300'
-                        : 'text-stone-400'
+                        : 'text-stone-300'
                   }`}
                 >
                   {p1SuperReady ? 'SUPER MAX' : p1SpecialReady ? 'SP READY' : 'SP'}
+                </span>
+              </div>
+              {/* Compact Guard Gauge */}
+              <div className="mt-0.5 flex items-center gap-2">
+                <div className="relative h-1.5 flex-1 overflow-hidden border border-stone-950/90 bg-stone-950/80">
+                  <div
+                    className={`h-full transition-[width] duration-100 ${
+                      p1GuardPct < 35
+                        ? 'bg-gradient-to-r from-red-500 to-amber-400'
+                        : 'bg-gradient-to-r from-emerald-500 to-teal-300'
+                    }`}
+                    style={{ width: `${p1GuardPct}%` }}
+                  />
+                </div>
+                <span className="font-mono-nums text-[9px] font-bold tracking-wider text-stone-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                  GRD
                 </span>
               </div>
             </div>
@@ -218,15 +239,31 @@ export function BattleHud({
                   />
                 </div>
                 <span
-                  className={`font-display text-xs font-bold tracking-wider whitespace-nowrap ${
+                  className={`font-display text-xs font-bold tracking-wider whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
                     p2SuperReady
                       ? 'text-amber-300'
                       : p2SpecialReady
                         ? 'text-cyan-300'
-                        : 'text-stone-400'
+                        : 'text-stone-300'
                   }`}
                 >
                   {p2SuperReady ? 'SUPER MAX' : p2SpecialReady ? 'SP READY' : 'SP'}
+                </span>
+              </div>
+              {/* Compact Guard Gauge */}
+              <div className="mt-0.5 flex flex-row-reverse items-center gap-2">
+                <div className="relative h-1.5 flex-1 overflow-hidden border border-stone-950/90 bg-stone-950/80">
+                  <div
+                    className={`ml-auto h-full transition-[width] duration-100 ${
+                      p2GuardPct < 35
+                        ? 'bg-gradient-to-l from-red-500 to-amber-400'
+                        : 'bg-gradient-to-l from-emerald-500 to-teal-300'
+                    }`}
+                    style={{ width: `${p2GuardPct}%` }}
+                  />
+                </div>
+                <span className="font-mono-nums text-[9px] font-bold tracking-wider text-stone-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                  GRD
                 </span>
               </div>
             </div>
@@ -297,6 +334,50 @@ export function BattleHud({
           </div>
         </div>
       )}
+
+      {/* Pre-fight Versus Card */}
+      {hud.phase === 'versus_intro' && (
+        <VersusCardOverlay hud={hud} onSkip={() => onSkipVersusIntro?.()} />
+      )}
+
+      {/* Training Mode Live Input History Ribbon */}
+      {hud.mode === 'training' &&
+        hud.training?.inputHistory &&
+        hud.training.inputHistory.length > 0 && (
+          <div className="pointer-events-none fixed left-3 top-28 z-10 flex w-28 flex-col gap-1 border border-stone-700/70 bg-[#0d0b10]/72 p-1.5 backdrop-blur-[1px] sm:left-6 sm:top-36">
+            <div className="font-mono-nums text-[9px] font-bold uppercase tracking-[0.2em] text-stone-400">
+              Inputs
+            </div>
+            {hud.training.inputHistory
+              .slice()
+              .reverse()
+              .slice(0, 8)
+              .map((entry) => (
+                <div key={entry.id} className="flex flex-wrap items-center gap-0.5">
+                  {entry.tokens.map((tok, i) => (
+                    <span
+                      key={i}
+                      className={`inline-flex min-w-[20px] items-center justify-center border px-1 py-0.5 font-mono-nums text-[10px] font-bold leading-none ${
+                        tok === 'MAX'
+                          ? 'border-amber-300 bg-amber-400/90 text-stone-950'
+                          : tok === 'SP'
+                            ? 'border-cyan-300 bg-cyan-500/80 text-stone-950'
+                            : tok === 'GRB'
+                              ? 'border-purple-300 bg-purple-600/80 text-white'
+                              : tok === 'BLK'
+                                ? 'border-sky-300 bg-sky-600/80 text-white'
+                                : tok === 'P' || tok === 'K' || tok === 'HK'
+                                  ? 'border-rose-300/80 bg-rose-600/80 text-white'
+                                  : 'border-stone-500/70 bg-stone-800/90 text-amber-100'
+                      }`}
+                    >
+                      {tok}
+                    </span>
+                  ))}
+                </div>
+              ))}
+          </div>
+        )}
 
       {/* Training Mode Bottom Strip */}
       {hud.mode === 'training' && hud.training ? (

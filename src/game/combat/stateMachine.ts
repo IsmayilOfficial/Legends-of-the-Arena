@@ -7,9 +7,15 @@ import {
   DASH_FORWARD_DURATION,
   DOUBLE_TAP_WINDOW,
   GRAVITY,
+  GUARD_REGEN_RATE,
   INPUT_BUFFER_WINDOW,
   MAX_ENERGY,
+  MAX_GUARD,
+  PARRY_WINDOW,
   SUPER_ENERGY_COST,
+  WALL_BOUNCE_MIN_VX,
+  WALL_BOUNCE_VX,
+  WALL_BOUNCE_VY,
 } from '../config/constants';
 import type { AttackKind, FighterConfig, FighterPoseState, InputFrame } from '../types';
 
@@ -38,6 +44,7 @@ export interface FighterEntity {
   hp: number;
   displayHp: number;
   energy: number;
+  guard: number;
   score: number;
   roundsWon: number;
 
@@ -71,6 +78,13 @@ export interface FighterEntity {
   afterimageTimer: number;
   afterimages: AfterimageGhost[];
   useAltPalette: boolean;
+
+  // Parry, wall bounce & air juggle state
+  parryWindowTimer: number;
+  prevBlockHeld: boolean;
+  prevBackHeld: boolean;
+  wallBounceUsed: boolean;
+  juggleCount: number;
 }
 
 export function createFighterEntity(
@@ -93,6 +107,7 @@ export function createFighterEntity(
     hp: config.maxHp,
     displayHp: config.maxHp,
     energy: 30,
+    guard: MAX_GUARD,
     score: 0,
     roundsWon: 0,
     state: 'idle',
@@ -120,6 +135,11 @@ export function createFighterEntity(
     afterimageTimer: 0,
     afterimages: [],
     useAltPalette: false,
+    parryWindowTimer: 0,
+    prevBlockHeld: false,
+    prevBackHeld: false,
+    wallBounceUsed: false,
+    juggleCount: 0,
   };
 }
 
@@ -138,6 +158,7 @@ export function resetFighterForRound(
   f.hp = hpOverride !== undefined ? Math.max(1, Math.min(f.config.maxHp, hpOverride)) : f.config.maxHp;
   f.displayHp = f.hp;
   f.energy = Math.max(30, f.energy * 0.5);
+  f.guard = MAX_GUARD;
   f.state = 'idle';
   f.stateTimer = 0;
   f.stunDuration = 0;
@@ -160,6 +181,11 @@ export function resetFighterForRound(
   f.prevRightHeld = false;
   f.afterimageTimer = 0;
   f.afterimages = [];
+  f.parryWindowTimer = 0;
+  f.prevBlockHeld = false;
+  f.prevBackHeld = false;
+  f.wallBounceUsed = false;
+  f.juggleCount = 0;
 }
 
 export function isAttackState(state: FighterPoseState): boolean {
@@ -221,6 +247,7 @@ export interface StepFighterCallbacks {
   onSpecialTrigger?: (f: FighterEntity) => void;
   onSuperTrigger?: (f: FighterEntity) => void;
   onLand?: (f: FighterEntity) => void;
+  onWallBounce?: (f: FighterEntity, wallX: number, hitY: number) => void;
 }
 
 export function stepFighterState(
@@ -235,6 +262,25 @@ export function stepFighterState(
   f.stateTimer += dt;
   f.hitFlashTimer = Math.max(0, f.hitFlashTimer - dt);
   f.invulnerableTimer = Math.max(0, f.invulnerableTimer - dt);
+  f.parryWindowTimer = Math.max(0, f.parryWindowTimer - dt);
+
+  // Track fresh block / back taps for Just-Frame Parry window
+  const holdingBackNow =
+    (f.facing === 1 && input.left) || (f.facing === -1 && input.right);
+  const blockJustPressed = input.block && !f.prevBlockHeld;
+  const backJustPressed = holdingBackNow && !f.prevBackHeld;
+  if (
+    combatEnabled &&
+    f.grounded &&
+    f.state !== 'hitstun' &&
+    f.state !== 'knockdown' &&
+    f.state !== 'defeat' &&
+    (blockJustPressed || backJustPressed)
+  ) {
+    f.parryWindowTimer = PARRY_WINDOW;
+  }
+  f.prevBlockHeld = input.block;
+  f.prevBackHeld = holdingBackNow;
 
   // Relax squash/stretch smoothly back to 1
   const relax = Math.min(1, dt * 15);
@@ -390,6 +436,8 @@ export function stepFighterState(
       f.state = 'idle';
       f.stateTimer = 0;
       f.invulnerableTimer = 0.25;
+      f.wallBounceUsed = false;
+      f.juggleCount = 0;
       f.squashX = 1.08;
       f.squashY = 0.92;
     }
@@ -616,8 +664,9 @@ export function stepFighterState(
     f.state = 'idle';
   }
 
-  // Slow passive energy recovery when fighting
+  // Slow passive energy recovery and guard regeneration when fighting
   f.energy = Math.min(MAX_ENERGY, f.energy + dt * 1.5);
+  f.guard = Math.min(MAX_GUARD, f.guard + dt * GUARD_REGEN_RATE);
 
   applyKinematics(f, dt, callbacks);
 }
@@ -685,6 +734,39 @@ function applyKinematics(
   callbacks: StepFighterCallbacks,
 ): void {
   f.x += f.vx * dt;
+
+  // Trigger dramatic wall bounce when a launched defender slams into an arena corner
+  if (
+    !f.grounded &&
+    (f.state === 'knockdown' || f.state === 'hitstun') &&
+    !f.wallBounceUsed &&
+    Math.abs(f.vx) >= WALL_BOUNCE_MIN_VX
+  ) {
+    if (f.x <= ARENA_LEFT && f.vx < 0) {
+      f.x = ARENA_LEFT + 2;
+      f.vx = WALL_BOUNCE_VX;
+      f.vy = WALL_BOUNCE_VY;
+      f.state = 'knockdown';
+      f.stateTimer = 0;
+      f.stunDuration = 0.85;
+      f.wallBounceUsed = true;
+      f.squashX = 0.78;
+      f.squashY = 1.24;
+      callbacks.onWallBounce?.(f, ARENA_LEFT, f.y - 95);
+    } else if (f.x >= ARENA_RIGHT && f.vx > 0) {
+      f.x = ARENA_RIGHT - 2;
+      f.vx = -WALL_BOUNCE_VX;
+      f.vy = WALL_BOUNCE_VY;
+      f.state = 'knockdown';
+      f.stateTimer = 0;
+      f.stunDuration = 0.85;
+      f.wallBounceUsed = true;
+      f.squashX = 0.78;
+      f.squashY = 1.24;
+      callbacks.onWallBounce?.(f, ARENA_RIGHT, f.y - 95);
+    }
+  }
+
   f.x = Math.max(ARENA_LEFT, Math.min(ARENA_RIGHT, f.x));
 
   if (!f.grounded || f.vy !== 0) {
@@ -695,6 +777,8 @@ function applyKinematics(
       const landedHard = f.vy > 480;
       f.vy = 0;
       f.grounded = true;
+      f.wallBounceUsed = false;
+      f.juggleCount = 0;
       if (f.state === 'jump') {
         f.state = 'idle';
         f.stateTimer = 0;

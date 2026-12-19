@@ -133,10 +133,13 @@ export function MoveListPanel({ fighterId, onClose }: MoveListPanelProps) {
             <strong className="text-stone-200">Dash:</strong> Double-tap ← ← / → → (Backdash has brief invulnerability)
           </span>
           <span>
-            <strong className="text-stone-200">Combo:</strong> P → K → Uppercut / Sweep / HK → Special
+            <strong className="text-cyan-300">Parry:</strong> Tap Block/Back right before impact (0 dmg, +18 SP, stuns foe)
           </span>
           <span>
-            <strong className="text-stone-200">Guard:</strong> Hold Back or Shift (Throws break guard)
+            <strong className="text-rose-300">Counter / Juggle:</strong> Hit startup for 1.25× dmg · Corner launch triggers Wall Bounce
+          </span>
+          <span>
+            <strong className="text-stone-200">Combo:</strong> P → K → Uppercut / Sweep / HK → Special / Super
           </span>
         </div>
       </div>

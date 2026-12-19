@@ -115,6 +115,13 @@ export function MainMenuScreen({
               >
                 SURVIVAL
               </button>
+              <button
+                type="button"
+                onClick={() => onSelectMode('tournament')}
+                className="font-display col-span-2 border border-amber-400/60 bg-[#1c1512]/90 px-4 py-2.5 text-xl font-bold italic tracking-wider text-amber-200 hover:border-amber-300 hover:bg-[#281e16] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                TOURNAMENT (8-FIGHTER)
+              </button>
             </div>
 
             <div className="flex items-center gap-6 pt-2 text-sm font-semibold text-stone-300">

@@ -61,12 +61,12 @@
 
 | Section | What You See | System Demonstrated |
 | :--- | :--- | :--- |
-| **1. Mirror Match & Alternate Palettes** | Kairo default (white/crimson) vs. Kairo `ALT` (midnight sapphire/gold) in Training Mode | `FIGHTER_ALT_PALETTES`, `FighterPortrait.tsx`, `FighterRenderer` |
-| **2. Live Combat — Guard-Break Throw** | Approaching blocking Kairo `ALT`, executing an unblockable `THROW! -16` right through guard with hit-flash & trailing HP bar | `combatResolver.ts`, `stateMachine.ts`, `effectsManager.ts` |
-| **3. Sweep, Uppercut & Special Attacks** | Crouching Sweep (`S + L`), Anti-Air Uppercut (`S + J`), Tidebreaker Palm energy wave (`U`), and dash afterimages | `hitbox.ts`, `projectileSystem.ts`, `BattleHud.tsx` |
-| **4. Unique Stage Music & Mobile Touch** | Distinct procedural melody per stage, `GRB` grab button for touch devices, and in-game Move List panel | `audioEngine.ts`, `VirtualControls.tsx`, `MoveListPanel.tsx` |
+| **1. Pre-Fight Versus Card & Rival Banter** | Split arcade card featuring **Blaze vs. Akira** with portraits, archetypes, stage title, and pre-fight banter (skippable on click/attack) | `VersusCardOverlay.tsx`, `quotes.ts`, `BattleScene.ts` |
+| **2. Live Versus Combat — Waterfall Forest** | High-tempo fight showing dynamic damage trails, `SP READY` HUD indicators, and weapon strikes | `combatResolver.ts`, `fighterRenderer.ts`, `BattleHud.tsx` |
+| **3. Super Finisher & Live Input History** | **Kairo** launching `SUPER! OCEANIC DRAGON BURST` (100 SP cinematic freeze + dark backdrop + strike smear) with live `MAX / GRB / ↓ P / P / →` Training input ribbon | `stateMachine.ts`, `projectileSystem.ts`, `BattleHud.tsx` |
+| **4. Updated Move List & Gamepad Support** | In-game Move List showing **Super Finishers**, **Parry**, **Counter-Hit**, **Wall Bounce**, plus full Web Gamepad API & Settings reference | `MoveListPanel.tsx`, `gamepadManager.ts`, `SettingsScreen.tsx` |
 
-> *Note on headless recording speed:* The captured GIF/MP4 walkthrough was recorded in headless Chromium under software WebGL (SwiftShader) and sped up slightly with `ffmpeg` to reflect normal 60 FPS arcade pacing.
+> *Note on headless recording speed:* The captured GIF/MP4 walkthrough was recorded in headless Chromium under software WebGL (SwiftShader) and sped up to reflect normal 60 FPS arcade pacing.
 
 ---
 
@@ -75,12 +75,12 @@
 | Main Menu | Character Select (Mirror Match ALT Palette) |
 | :---: | :---: |
 | <img src="docs/media/01_main_menu.png" alt="Main Menu" width="100%" /> | <img src="docs/media/02_character_select.png" alt="Character Select Screen with Kairo ALT palette preview" width="100%" /> |
-| **Stage Select (5 Arenas)** | **Guard-Break Throw — Kairo vs. Kairo ALT** |
-| <img src="docs/media/03_stage_select.png" alt="Stage Select Screen" width="100%" /> | <img src="docs/media/04_battle_waterfall.png" alt="Kairo throwing blocking Kairo ALT in Waterfall Forest" width="100%" /> |
-| **Training Mode — Ancient Temple (Ryuzen)** | **In-Game Move List Panel (Updated)** |
-| <img src="docs/media/07_training_hitboxes.png" alt="Ryuzen training in Ancient Temple" width="100%" /> | <img src="docs/media/08_move_list.png" alt="In-game fighter move list panel with Throw and Dash" width="100%" /> |
-| **Settings & Mobile Controls** | |
-| <img src="docs/media/06_settings.png" alt="Settings screen" width="100%" /> | |
+| **Pre-Fight Versus Card & Rival Banter** | **Stage Select (5 Arenas)** |
+| <img src="docs/media/09_versus_card.png" alt="Blaze vs Akira pre-fight Versus Card with rival banter" width="100%" /> | <img src="docs/media/03_stage_select.png" alt="Stage Select Screen" width="100%" /> |
+| **Live Versus Battle — Waterfall Forest** | **Super Finisher & Input History Ribbon (Training)** |
+| <img src="docs/media/04_battle_waterfall.png" alt="Blaze vs Akira battling in Waterfall Forest" width="100%" /> | <img src="docs/media/07_training_hitboxes.png" alt="Kairo performing Oceanic Dragon Burst Super with live Input History Ribbon" width="100%" /> |
+| **In-Game Move List Panel (Super & Parry)** | **Settings, Touch & Gamepad Controls Reference** |
+| <img src="docs/media/08_move_list.png" alt="In-game fighter move list panel with Super Finisher and Parry tips" width="100%" /> | <img src="docs/media/06_settings.png" alt="Settings screen with P1, P2, and Gamepad/Fightstick controls reference" width="100%" /> |
 
 ---
 
@@ -121,34 +121,41 @@ src/
 ├── App.tsx                        # Game Shell state machine & screen router
 ├── index.css                      # Tailwind v4 theme fonts, touch locks, CRT CSS
 ├── data/
-│   ├── characters/roster.ts       # 8-fighter stats, palettes, visual specs, arcade ladder
+│   ├── achievements.ts            # 10 unlockable combat & progression achievements
+│   ├── characters/
+│   │   ├── roster.ts              # 8-fighter stats, palettes, super names, arcade ladder
+│   │   ├── quotes.ts              # Victory quotes, rival banter & pre-fight intro lines
+│   │   └── endings.ts             # Arcade Champion epilogue endings for all 8 fighters
 │   └── stages/stages.ts           # 5-stage artwork paths, groundY, audio tempo/pitch
 ├── game/
 │   ├── types.ts                   # Shared TypeScript interfaces & unions
-│   ├── config/constants.ts        # Logical resolution (1280×720), gravity, frame data
+│   ├── config/constants.ts        # Logical resolution (1280×720), gravity, parry/guard/counter/wall constants, frame data
 │   ├── combat/
-│   │   ├── stateMachine.ts        # Movement, jumps, cancels, hitstun, knockdown, buffering
-│   │   ├── hitbox.ts              # Dynamic hurtbox/hitbox geometry & AABB overlap test
-│   │   └── combatResolver.ts      # Damage scaling, blocking/chip damage, combos, pushboxes
+│   │   ├── stateMachine.ts        # Movement, dashes, parry window, guard regen, wall bounce, cancels, hitstun, buffering
+│   │   ├── hitbox.ts              # Dynamic hurtbox/hitbox geometry (full airborne juggle hurtbox) & AABB test
+│   │   └── combatResolver.ts      # Parry, Guard Crush, counter-hit 1.25×, air juggles, damage scaling, chip dmg, pushboxes
+│   ├── tournament/bracket.ts      # 8-fighter single-elimination Tournament Bracket engine & CPU simulation
 │   ├── ai/aiController.ts         # Easy / Normal / Hard AI outputting identical InputFrame
-│   ├── input/inputManager.ts      # P1/P2 keyboard, multi-touch virtual store, edge merging
+│   ├── input/
+│   │   ├── inputManager.ts        # Customizable P1/P2 keyboard bindings, multi-touch virtual store, edge merging
+│   │   └── gamepadManager.ts      # Web Gamepad API adapter (Xbox / PlayStation / Fightsticks)
 │   ├── characters/
 │   │   ├── fighterRenderer.ts     # Articulated cel-shaded fighter rig renderer
-│   │   └── projectileSystem.ts    # Object-pooled special attack projectiles
+│   │   └── projectileSystem.ts    # Object-pooled special & super finisher projectiles
 │   ├── effects/effectsManager.ts  # Pooled hit sparks, dust puffs, screen flash, callouts
 │   ├── stages/stageDecorator.ts   # Per-stage live atmospheric particle/lighting layer
-│   ├── audio/audioEngine.ts       # Procedural Web Audio music sequencer & SFX synth
+│   ├── audio/audioEngine.ts       # Procedural stage music, ambiance beds, weapon/parry/guard-crush/super/slow-mo SFX
 │   ├── scenes/
 │   │   ├── BootScene.ts           # Preloads all 5 stage textures into Phaser cache
-│   │   └── BattleScene.ts         # Main 60 FPS fight loop, rounds, timer, Training/Survival
+│   │   └── BattleScene.ts         # 60 FPS loop, Versus intro, slow-mo K.O. camera zoom, input history
 │   └── systems/gameController.ts  # Clean React <-> Phaser bridge (isolated canvas host)
 ├── platform/mobile/capacitor.ts   # Native detection, landscape fullscreen, back button
-├── storage/saveSystem.ts          # Versioned localStorage save & corruption recovery
+├── storage/saveSystem.ts          # Versioned localStorage save, achievements, custom keys & corruption recovery
 └── ui/
-    ├── components/                # ArcadeLogo, FighterPortrait, BattleHud, VirtualControls, CrtOverlay
-    └── screens/                   # Loading, MainMenu, CharacterSelect, StageSelect, Pause, Result, Settings, HighScores
+    ├── components/                # ArcadeLogo, FighterPortrait, BattleHud (HP/SP/GRD), VersusCardOverlay, MoveListPanel, VirtualControls, CrtOverlay
+    └── screens/                   # Loading, MainMenu, CharacterSelect, StageSelect, TournamentBracket, ArcadeEndingModal, Pause, Result, Settings, HighScores
 docs/media/                        # Captured screenshots, gameplay GIF & MP4 walkthrough
-tests/unit/combat.test.ts          # Vitest unit test suite
+tests/unit/combat.test.ts          # 23 Vitest unit tests (combat, guard crush, tournament, achievements, endings, save)
 ```
 
 ### Data Flow Diagram
@@ -156,22 +163,22 @@ tests/unit/combat.test.ts          # Vitest unit test suite
 ```text
   [ KeyboardInputManager ] ──┐
   [ VirtualTouchInputStore ] ┼──► mergeInputs() ──► InputFrame
-  [ FightingAIController ] ──┘                           │
-                                                         ▼
+  [ GamepadInputManager ]  ──┤                          │
+  [ FightingAIController ] ──┘                          ▼
                                             stepFighterState(dt)   ◄── delta clamped (≤ 0.05s)
-                                                         │
-                                ┌────────────────────────┴────────────────────────┐
-                                ▼                                                 ▼
+                                                        │
+                                ┌───────────────────────┴────────────────────────┐
+                                ▼                                                ▼
                   resolvePushboxSeparation()                       resolveMeleeExchange()
-                                │                                  + ProjectileSystem.update()
-                                │                                                 │
-                                ▼                                                 ▼
-                        FighterRenderer.render()                      applyHitToDefender()
-                        + StageDecorator.update()                      ├─ Hitstop (36–140 ms)
-                        + EffectsManager.update()                      ├─ Screen shake & flash
-                                │                                      ├─ Web Audio SFX
-                                ▼                                      └─ Combo & energy update
-                  Throttled HudSnapshot (25 Hz) ──► React <BattleHud /> Overlay
+                  + Wall Bounce / Juggles                          + ProjectileSystem.update()
+                                │                                                │
+                                ▼                                                ▼
+                        FighterRenderer.render()                     applyHitToDefender()
+                        + StageDecorator.update()                    ├─ Parry / Counter-Hit / Juggle
+                        + EffectsManager.update()                    ├─ Hitstop & Slow-Mo K.O. zoom
+                                │                                    ├─ Web Audio weapon/super SFX
+                                ▼                                    └─ Combo, SP & input history
+                  Throttled HudSnapshot (25 Hz) ──► React <BattleHud /> / <VersusCardOverlay />
 ```
 
 ---
@@ -203,13 +210,18 @@ const isActive =
 if (!isActive) return null;
 ```
 
-### 2. Combat State Machine, Input Buffering, Dashes & Throws
-In `src/game/combat/stateMachine.ts`, fighters transition strictly between compatible states (`idle`, `walk_forward`, `walk_back`, `run`, `dash_forward`, `dash_back`, `jump`, `crouch`, `block`, `punch`, `light_kick`, `heavy_kick`, `uppercut`, `sweep`, `throw`, `special`, `hitstun`, `knockdown`, `victory`, `defeat`).
+### 2. Combat State Machine, Parries, Counter-Hits, Wall Bounces & Super Finishers
+In `src/game/combat/stateMachine.ts` and `src/game/combat/combatResolver.ts`, fighters transition strictly between compatible states (`idle`, `walk_forward`, `walk_back`, `run`, `dash_forward`, `dash_back`, `jump`, `crouch`, `block`, `punch`, `light_kick`, `heavy_kick`, `uppercut`, `sweep`, `throw`, `special`, `super`, `hitstun`, `knockdown`, `victory`, `defeat`).
 
 - **Input Buffering (`0.14s`)**: Pressing an attack slightly before recovery ends queues `bufferedAttack`, making chains feel responsive.
 - **Double-Tap Forward Dash & Backdash**: Tapping left/right twice within `0.24s` launches a high-speed dash that spawns tinted **afterimage silhouettes**. Backdashes grant `0.13s` of invulnerability to dodge sweeps, throws, and projectiles; dashes cancel into attacks or jumps after `0.05s`.
 - **Throws & Grabs (`O` / `V` or `P + K`)**: Close-range unblockable toss (`16 dmg`, high knockback) that breaks both standing and explicit guard. Throws whiff cleanly against airborne foes and trigger a symmetric `CLASH!` break when both fighters grab simultaneously.
-- **Normal-to-Normal & Special Cancels**: `punch` cancels into `light_kick`, `heavy_kick`, `uppercut`, or `sweep`; `light_kick` cancels into `heavy_kick`, `uppercut`, or `sweep`. Any landed normal cancels straight into a fighter's signature **Special Attack** when energy ≥ `specialCost`.
+- **Just-Frame Parry (`0.14s` window)**: Tapping **Block** or **Back** right before a non-throw hit connects triggers a `PARRY! +18 SP` deflection — zero chip damage, instant defender recovery, golden flash/chime, and `0.24s` stun on the attacker for a huge punish window.
+- **Counter-Hit Bonus**: Catching an opponent during attack startup or active frames triggers a red `COUNTER!` callout with **`1.25×` damage**, extra hitstop (`+32ms`), extra hitstun (`+0.12s`), and a `+200` score bonus.
+- **Wall Bounce & Air Juggle Combos**: Heavy strikes launching an airborne opponent fast into an arena corner (`|vx| ≥ 260`) trigger a dramatic **`WALL!`** bounce (capped once per combo to prevent corner infinites) with screen shake and a deep impact thud. Airborne hit/knockdown fighters keep a full hurtbox so follow-up strikes cleanly pop them upward for **air juggles**!
+- **Max-Meter Super Finishers (`100 SP`)**: Pressing `B` (or `S + U`, touch `MAX`, gamepad `LT / RT`) at full meter freezes the arena behind a dark cinematic backdrop, grants `0.28s` startup invulnerability, and unleashes each fighter's signature **Super Finisher** (`38` base dmg, oversized gold projectile/rush).
+- **Slow-Motion K.O. & Camera Punch-In**: Round-ending K.O.s trigger `1.05s` of time-dilation (`0.24×` simulation speed) paired with a smooth viewport-clamped `1.24×` camera zoom and bass-drop audio.
+- **Normal-to-Normal, Special & Super Cancels**: `punch` cancels into `light_kick`, `heavy_kick`, `uppercut`, or `sweep`; `light_kick` cancels into `heavy_kick`, `uppercut`, or `sweep`. Any landed normal cancels straight into a **Special Attack** or **Super Finisher** when meter allows.
 - **Delta Clamping**: `BattleScene.update()` clamps `dt = Math.min(rawDeltaMs / 1000, 0.05)` so switching browser tabs never teleports fighters through the floor or arena walls.
 
 ### 3. Damage Scaling, Chip Damage & Guarding
@@ -223,12 +235,13 @@ const scaling = Math.max(0.55, 1 - Math.max(0, comboCount - 1) * 0.08);
 return Math.max(2, Math.round(baseDamage * powerMult * defenseMult * scaling));
 ```
 
-- Holding **Back** or pressing the explicit **Block** button activates guard against attacks.
+- Holding **Back** or pressing the explicit **Block** button activates guard against attacks (tapping right before impact triggers a **Just-Frame Parry**).
 - **Low kicks & Crouching Sweeps** bypass standing back-block unless crouching or holding the dedicated Block button.
-- **Throws** break all guards (standing, crouching, and explicit Block) — counter them by jumping, backdashing, or clashing.
-- Blocked attacks deal minimal **chip damage** (never killing the defender — HP clamps at `1`), push the defender back, grant energy to both fighters, and trigger a blue shield spark.
+- **Throws** break all guards (standing, crouching, explicit Block, and Parry) — counter them by jumping, backdashing, or clashing.
+- Blocked attacks deal minimal **chip damage** (never killing the defender — HP clamps at `1`), drain the defender's **Guard Meter (`GRD`)**, push the defender back, grant energy to both fighters, and trigger a blue shield spark.
+- **Guard Meter & Guard Crush (`100 GRD`)**: Shown directly beneath both fighters' SP gauges (`BattleHud.tsx`). Blocking drains guard based on attack weight while neutral movement/idle steadily regenerates it; landing a **Just-Frame Parry** restores **`+20 GRD`**. When `GRD` hits `0`, the defender suffers a **`GUARD CRUSH!`** (`1.35s` wide-open stun, shattering audio/flash FX, `+350` bonus points, and full guard reset afterward).
 
-### 4. AI Opponent Architecture
+### 4. AI Opponent Architecture & Training Input History
 `FightingAIController` (`src/game/ai/aiController.ts`) never cheats — it receives fighter coordinates, distance, and state flags and emits the **exact same `InputFrame`** a human player sends, including occasional **throw attempts** against blocking opponents on Normal and Hard:
 
 | Difficulty | Reaction Window | Block Chance | Attack Chance | Combo Follow-Up | Special Usage |
@@ -237,24 +250,30 @@ return Math.max(2, Math.round(baseDamage * powerMult * defenseMult * scaling));
 | **Normal** | `0.24 – 0.50s` | `44%` | `62%` | `46%` | `28%` |
 | **Hard** | `0.12 – 0.28s` | `74%` | `82%` | `76%` | `46%` |
 
-In **Training Mode**, the dummy bypasses decision logic to obey the selected practice behavior (`stand`, `crouch`, `block`, or `attack`).
+In **Training Mode**, the dummy obeys the selected practice behavior (`stand`, `crouch`, `block`, or `attack`), SP rapidly regenerates for practicing Supers, and a translucent **Live Input History Ribbon** records your recent directional and button tokens (`→`, `↓ P`, `GRB`, `SP`, `MAX`).
 
-### 5. Object Pooling for 60 FPS Performance
-Both **special attack projectiles** (`ProjectileSystem`, pool size 14) and **combat particles** (`EffectsManager`, pool size 150) pre-allocate fixed arrays of slots and toggle `active = true/false` instead of allocating/garbage-collecting objects every punch or explosion.
+### 5. Pre-Fight Versus Card & Victory Banter
+`src/data/characters/quotes.ts` powers both the skippable pre-fight **Versus Card** (`VersusCardOverlay.tsx`) before Arcade/Versus/Survival matches and character-specific **Victory Quotes** on the Result screen — including unique rival banter pairs and mirror-match lines for all 8 fighters.
 
-### 6. Procedural Cel-Shaded Fighter Renderer & Mirror-Match Palettes
-Instead of relying on mismatched placeholder sprites, `FighterRenderer` (`src/game/characters/fighterRenderer.ts`) draws articulated 2D martial-arts rigs using sculpted tapered limbs, cel shadows, specular rim highlights, dark ink outlines, animated dual-segment sashes/headbands/scarves, distinct hairstyles, armor pauldrons, weapons (katana, gauntlets, kunai), squash-and-stretch impact physics, hit flashes, dash/special afterimages, strike smear arcs, and jump-scaled contact shadows.
+### 6. Object Pooling for 60 FPS Performance
+Both **special/super projectiles** (`ProjectileSystem`, pool size 14) and **combat particles** (`EffectsManager`, pool size 150) pre-allocate fixed arrays of slots and toggle `active = true/false` instead of allocating/garbage-collecting objects every punch or explosion.
 
-Every fighter also has a dedicated high-contrast alternate colorway (`FIGHTER_ALT_PALETTES` in `src/data/characters/roster.ts`) applied automatically whenever both players select the same character — reflected identically in `CharacterSelectScreen`, `BattleHud`, `FighterPortrait.tsx`, and the in-game Phaser rig.
+### 7. Procedural Cel-Shaded Fighter Renderer & Mirror-Match Palettes
+Instead of relying on mismatched placeholder sprites, `FighterRenderer` (`src/game/characters/fighterRenderer.ts`) draws articulated 2D martial-arts rigs using sculpted tapered limbs, cel shadows, specular rim highlights, dark ink outlines, animated dual-segment sashes/headbands/scarves, distinct hairstyles, armor pauldrons, weapons (katana, gauntlets, kunai), squash-and-stretch impact physics, hit flashes, dash/special/super afterimages, strike smear arcs, and jump-scaled contact shadows.
 
-### 7. Web Audio Retro Synthesizer
-`ArcadeAudioEngine` (`src/game/audio/audioEngine.ts`) uses pure Web Audio API oscillators (`sawtooth`, `square`, `triangle`, `sine`) and low-pass filtered white noise buffers to produce:
-- **5 unique stage compositions** (`STAGE_TRACKS`) with distinct basslines, lead melodies, harmony pads, waveforms, and kick/snare rhythms per arena.
-- Dedicated SFX for dashes, throws/slams, punches/kicks, metallic block clangs, jump sweeps, special charge roars, K.O. bass drops, and victory/defeat fanfares.
-- Separate `musicGain` and `sfxGain` nodes with automatic unlock on first user gesture for mobile browser audio policies.
+Every fighter also has a dedicated high-contrast alternate colorway (`FIGHTER_ALT_PALETTES` in `src/data/characters/roster.ts`) applied automatically whenever both players select the same character — reflected identically in `CharacterSelectScreen`, `VersusCardOverlay`, `BattleHud`, `FighterPortrait.tsx`, and the in-game Phaser rig.
 
-### 8. Versioned Save System
-`src/storage/saveSystem.ts` persists settings, selected fighters/stage, Arcade clears, win/loss totals, best Survival streak, and the top 12 High Scores under `legends_of_the_arena_save_v1`. `sanitizeSaveData()` validates and clamps every field so corrupted or outdated `localStorage` data never crashes the app.
+### 8. Web Audio Retro Synthesizer
+`ArcadeAudioEngine` (`src/game/audio/audioEngine.ts`) uses pure Web Audio API oscillators (`sawtooth`, `square`, `triangle`, `sine`) and filtered white/brown noise buffers to produce:
+- **5 unique stage compositions** (`STAGE_TRACKS`) plus **subtle per-stage filtered ambient sound beds** (waterfall rush, temple rumble, rooftop breeze, dojo wind, underground pit hum).
+- **Weapon-specific swing SFX** (`katana` steel slice, `kunai` zip, `gauntlets` heavy thud) plus dedicated SFX for **parries**, **counter-hits**, **wall bounces**, dashes, throws/slams, **Super Finishers**, **Slow-Mo K.O. bass drops**, and victory/defeat fanfares.
+- Separate `musicGain`, `ambientGain`, and `sfxGain` nodes with automatic unlock on first user gesture for mobile browser audio policies.
+
+### 9. Tournament Bracket, Arcade Endings, Achievements & Versioned Save System
+- **8-Fighter Single-Elimination Tournament (`src/game/tournament/bracket.ts`, `TournamentBracketScreen.tsx`)**: Play through Quarterfinals, Semifinals, and Grand Final while CPU-vs-CPU bouts automatically resolve around the bracket (and simulate a CPU champion if you're eliminated).
+- **Arcade Ending Epilogues (`src/data/characters/endings.ts`, `ArcadeEndingModal.tsx`)**: Clearing the full Arcade ladder unlocks a unique story ending modal for each of the 8 fighters.
+- **Unlockable Achievements (`src/data/achievements.ts`, `HighScoresScreen.tsx`)**: 10 Bronze/Silver/Gold trophies (*First Blood*, *Combo Artist*, *Parry Master*, *Guard Shatter*, *Wall Breaker*, *Superstar*, *Untouchable*, *Iron Will*, *Arcade Champion*, and *Arena Sovereign*) with live unlock toast notifications and a trophy grid in the High Scores screen.
+- **Versioned Save System (`src/storage/saveSystem.ts`)**: Persists settings, **custom P1 keyboard bindings**, selected fighters/stage, Arcade & Tournament victories, unlocked achievements, win/loss totals, best Survival streak, and the top 12 High Scores under `legends_of_the_arena_save_v1`. `sanitizeSaveData()` validates and clamps every field so corrupted or outdated `localStorage` data never crashes the app.
 
 ---
 
@@ -276,6 +295,8 @@ Every fighter also has a dedicated high-contrast alternate colorway (`FIGHTER_AL
 ## Controls
 
 ### Player 1 (Solo Modes & Local Versus)
+> *Tip: You can remap Player 1's keyboard bindings anytime under **Settings → Custom P1 Key Bindings** (click any slot and press a key; `Esc` cancels, **Reset Defaults** restores arcade presets).*
+
 | Action | Solo Mode Keys | Versus 2P Keys | Mobile Touch |
 | :--- | :--- | :--- | :--- |
 | Move / Jump / Crouch | `W A S D` or `Arrow Keys` | `W A S D` | Left Virtual Joystick |
@@ -287,8 +308,9 @@ Every fighter also has a dedicated high-contrast alternate colorway (`FIGHTER_AL
 | Anti-Air Uppercut | `S + J` *(Down + Punch)* | `S + F` | `↓ + P` |
 | Crouching Sweep | `S + L` *(Down + Heavy Kick)* | `S + T` | `↓ + HK` |
 | Throw / Grab *(breaks guard)* | `O` / `V` *(or `P + K`)* | `V` *(or `F + H`)* | `GRB` Button |
-| Block | `Shift` / `I` / `Space` | `Shift` / `R` | `BLK` Button |
+| Block / Just-Frame Parry | `Shift` / `I` / `Space` *(tap right before hit)* | `Shift` / `R` | `BLK` Button |
 | Special Attack | `U` / `E` / `Enter` | `E` / `Y` | `SP` Button (glows when ready) |
+| Super Finisher *(100 SP)* | `B` *(or `S + U`)* | `B` *(or `S + E`)* | `MAX` Button (gold at 100 SP) |
 | Pause | `Esc` | `Esc` | Top-right Pause icon |
 
 ### Player 2 (Local Versus Only)
@@ -298,8 +320,20 @@ Every fighter also has a dedicated high-contrast alternate colorway (`FIGHTER_AL
 | Forward Dash / Backdash | Double-tap `← ←` / `→ →` |
 | Punch / Light Kick / Heavy Kick | `J` / `K` / `L` (or `Numpad 1 / 2 / 3`) |
 | Throw / Grab *(breaks guard)* | `P` / `Numpad 5` *(or `J + K`)* |
-| Block | `Right Shift` / `M` / `Numpad 0` |
+| Block / Just-Frame Parry | `Right Shift` / `M` / `Numpad 0` |
 | Special Attack | `U` / `Numpad 4` / `/` |
+| Super Finisher *(100 SP)* | `Numpad 6` / `]` |
+
+### Gamepad / Fightstick (Web Gamepad API)
+| Action | Standard Controller Mapping |
+| :--- | :--- |
+| Move / Jump / Crouch | `D-Pad` or `Left Analog Stick` |
+| Punch / Light Kick / Heavy Kick | `X` / `A` / `B` |
+| Special Attack | `Y` |
+| Block / Just-Frame Parry | `LB` *(tap right before impact to parry)* |
+| Throw / Grab | `RB` |
+| Super Finisher *(100 SP)* | `LT` or `RT` |
+| Pause | `Start / Options` |
 
 ---
 
@@ -319,7 +353,7 @@ npm install
 # Start development server (http://localhost:3000)
 npm run dev
 
-# Run Vitest unit tests (combat, hitboxes, blocking, AI, save system)
+# Run Vitest unit tests (23 tests: combat, guard crush, tournament, achievements, endings, AI, save system)
 npm test
 
 # Type-check with TypeScript

@@ -367,6 +367,29 @@ class ArcadeAudioEngine {
     this.playNoise(0.05, 0.18, 4200);
   }
 
+  public playParry(): void {
+    this.playTone(1046.5, 1568, 0.14, 'triangle', 0.34, this.sfxGain);
+    setTimeout(() => this.playTone(1568, 2093, 0.18, 'sine', 0.28, this.sfxGain), 35);
+    this.playNoise(0.06, 0.2, 5400);
+  }
+
+  public playCounter(): void {
+    this.playTone(260, 740, 0.12, 'sawtooth', 0.36, this.sfxGain);
+    this.playNoise(0.09, 0.34, 3400);
+  }
+
+  public playWallBounce(): void {
+    this.playTone(140, 38, 0.22, 'sawtooth', 0.48, this.sfxGain);
+    this.playTone(95, 32, 0.26, 'sine', 0.52, this.sfxGain);
+    this.playNoise(0.18, 0.38, 920);
+  }
+
+  public playGuardCrush(): void {
+    this.playTone(980, 140, 0.28, 'sawtooth', 0.44, this.sfxGain);
+    this.playTone(520, 68, 0.34, 'square', 0.36, this.sfxGain);
+    this.playNoise(0.28, 0.46, 3600);
+  }
+
   public playSpecial(): void {
     this.playTone(220, 920, 0.24, 'sawtooth', 0.36, this.sfxGain);
     this.playTone(165, 580, 0.28, 'square', 0.22, this.sfxGain);

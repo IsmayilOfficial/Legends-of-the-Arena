@@ -1,8 +1,16 @@
+import { Trophy } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { evaluateNewAchievements, getAchievementById } from './data/achievements';
 import { buildArcadeLadder, FIGHTER_ROSTER, getFighterById } from './data/characters/roster';
 import { STAGE_LIST } from './data/stages/stages';
 import { arcadeAudio } from './game/audio/audioEngine';
 import { ArenaGameController } from './game/systems/gameController';
+import {
+  advanceTournamentBracket,
+  createTournamentBracket,
+  getNextPlayerMatch,
+  type TournamentBracket,
+} from './game/tournament/bracket';
 import type { BattleLaunchConfig } from './game/scenes/BattleScene';
 import type {
   AppScreen,
@@ -29,6 +37,7 @@ import {
 import { BattleHud } from './ui/components/BattleHud';
 import { CrtOverlay } from './ui/components/CrtOverlay';
 import { VirtualControls } from './ui/components/VirtualControls';
+import { ArcadeEndingModal } from './ui/screens/ArcadeEndingModal';
 import { CharacterSelectScreen } from './ui/screens/CharacterSelectScreen';
 import { HighScoresScreen } from './ui/screens/HighScoresScreen';
 import { LoadingScreen } from './ui/screens/LoadingScreen';
@@ -37,6 +46,7 @@ import { PauseModal } from './ui/screens/PauseModal';
 import { ResultModal } from './ui/screens/ResultModal';
 import { SettingsScreen } from './ui/screens/SettingsScreen';
 import { StageSelectScreen } from './ui/screens/StageSelectScreen';
+import { TournamentBracketScreen } from './ui/screens/TournamentBracketScreen';
 
 export default function App() {
   const [save, setSave] = useState<SaveData>(() => loadSaveData());
@@ -47,18 +57,25 @@ export default function App() {
   const [paused, setPaused] = useState(false);
   const [result, setResult] = useState<MatchResultSummary | null>(null);
 
-  // Progression state for Arcade & Survival
+  // Progression state for Arcade, Survival & Tournament
   const [arcadeLadder, setArcadeLadder] = useState<FighterId[]>([]);
   const [arcadeStageIndex, setArcadeStageIndex] = useState(0);
   const [survivalWins, setSurvivalWins] = useState(0);
   const [carryScore, setCarryScore] = useState(0);
   const [carryHp, setCarryHp] = useState<number | undefined>(undefined);
+  const [tournamentBracket, setTournamentBracket] = useState<TournamentBracket | null>(null);
+  const [showArcadeEnding, setShowArcadeEnding] = useState(false);
+  const [newlyUnlockedToasts, setNewlyUnlockedToasts] = useState<string[]>([]);
   const [activeMatchKey, setActiveMatchKey] = useState(0);
   const [battleOpponentId, setBattleOpponentId] = useState<FighterId>('akira');
   const [battleStageId, setBattleStageId] = useState<StageId>('waterfall_forest');
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<ArenaGameController | null>(null);
+  const saveRef = useRef<SaveData>(save);
+  const tournamentBracketRef = useRef<TournamentBracket | null>(tournamentBracket);
+  saveRef.current = save;
+  tournamentBracketRef.current = tournamentBracket;
   const isTouch = isTouchCapableDevice();
 
   // Keep audio engine synced with settings
@@ -70,10 +87,18 @@ export default function App() {
     );
   }, [save.settings.musicVolume, save.settings.sfxVolume, save.settings.muted]);
 
+  // Auto-dismiss achievement unlock toast
+  useEffect(() => {
+    if (newlyUnlockedToasts.length === 0) return;
+    const timer = window.setTimeout(() => setNewlyUnlockedToasts([]), 4200);
+    return () => window.clearTimeout(timer);
+  }, [newlyUnlockedToasts]);
+
   // Persist save changes
   const updateSave = useCallback((updater: (prev: SaveData) => SaveData) => {
     setSave((prev) => {
       const next = updater(prev);
+      saveRef.current = next;
       persistSaveData(next);
       return next;
     });
@@ -87,6 +112,9 @@ export default function App() {
       }));
       if (patch.showHitboxes !== undefined) {
         controllerRef.current?.setShowHitboxes(patch.showHitboxes);
+      }
+      if ('keyBindingsP1' in patch) {
+        controllerRef.current?.setCustomP1Bindings(patch.keyBindingsP1);
       }
     },
     [updateSave],
@@ -104,40 +132,73 @@ export default function App() {
     setHud(null);
     setPaused(false);
     setResult(null);
+    setShowArcadeEnding(false);
   }, []);
 
   const handleMatchEnd = useCallback(
     (summary: MatchResultSummary) => {
-      const isTrackedMode = summary.mode === 'arcade' || summary.mode === 'survival';
+      const isTrackedMode =
+        summary.mode === 'arcade' ||
+        summary.mode === 'survival' ||
+        summary.mode === 'tournament';
       let isNewBest = false;
+      let tournamentWon = false;
 
-      if (summary.mode !== 'training') {
-        updateSave((prev) => {
-          let next: SaveData = {
-            ...prev,
-            totalWins: prev.totalWins + (summary.won ? 1 : 0),
-            totalLosses: prev.totalLosses + (summary.won ? 0 : 1),
-            arcadeVictories: prev.arcadeVictories + (summary.arcadeCompleted ? 1 : 0),
-            bestSurvivalStreak: Math.max(prev.bestSurvivalStreak, summary.survivalWins),
-          };
-          if (isTrackedMode && summary.score > 0) {
-            const scored = recordHighScore(next, {
-              fighterId: summary.p1Id,
-              mode: summary.mode,
-              difficulty: summary.difficulty,
-              score: summary.score,
-              wins: summary.mode === 'survival' ? summary.survivalWins : summary.roundsWon,
-            });
-            next = scored.next;
-            isNewBest = scored.isNewBest;
-          }
-          return next;
-        });
+      if (summary.mode === 'tournament' && tournamentBracketRef.current) {
+        const updatedBracket = advanceTournamentBracket(
+          tournamentBracketRef.current,
+          summary.won,
+        );
+        tournamentBracketRef.current = updatedBracket;
+        setTournamentBracket(updatedBracket);
+        tournamentWon = updatedBracket.champion === updatedBracket.playerId;
       }
 
+      if (summary.mode !== 'training') {
+        const prev = saveRef.current;
+        let next: SaveData = {
+          ...prev,
+          totalWins: prev.totalWins + (summary.won ? 1 : 0),
+          totalLosses: prev.totalLosses + (summary.won ? 0 : 1),
+          arcadeVictories: prev.arcadeVictories + (summary.arcadeCompleted ? 1 : 0),
+          tournamentVictories: (prev.tournamentVictories ?? 0) + (tournamentWon ? 1 : 0),
+          bestSurvivalStreak: Math.max(prev.bestSurvivalStreak, summary.survivalWins),
+        };
+        if (isTrackedMode && summary.score > 0) {
+          const scored = recordHighScore(next, {
+            fighterId: summary.p1Id,
+            mode: summary.mode,
+            difficulty: summary.difficulty,
+            score: summary.score,
+            wins: summary.mode === 'survival' ? summary.survivalWins : summary.roundsWon,
+          });
+          next = scored.next;
+          isNewBest = scored.isNewBest;
+        }
+        const newlyUnlocked = evaluateNewAchievements(next, summary, tournamentWon);
+        if (newlyUnlocked.length > 0) {
+          next = {
+            ...next,
+            unlockedAchievements: [...(next.unlockedAchievements ?? []), ...newlyUnlocked],
+          };
+          const titles = newlyUnlocked
+            .map((id) => getAchievementById(id)?.title)
+            .filter((t): t is string => Boolean(t));
+          if (titles.length > 0) {
+            setNewlyUnlockedToasts(titles);
+          }
+        }
+        saveRef.current = next;
+        persistSaveData(next);
+        setSave(next);
+      }
+
+      if (summary.arcadeCompleted) {
+        setShowArcadeEnding(true);
+      }
       setResult({ ...summary, newHighScore: isNewBest });
     },
-    [updateSave],
+    [],
   );
 
   const launchBattle = useCallback(
@@ -186,6 +247,7 @@ export default function App() {
       roundsToWin: save.settings.roundsToWin,
       survivalHealRatio: save.settings.survivalHealRatio,
       showHitboxes: save.settings.showHitboxes,
+      keyBindingsP1: save.settings.keyBindingsP1,
       arcadeStageIndex,
       arcadeTotalStages: Math.max(1, arcadeLadder.length),
       survivalWins,
@@ -250,8 +312,37 @@ export default function App() {
     });
   }, [screen, result, stopBattle]);
 
+  const startTournamentMatch = useCallback(
+    (bracket: TournamentBracket) => {
+      const nextMatch = getNextPlayerMatch(bracket);
+      if (!nextMatch) return;
+      const oppId = nextMatch.p1 === bracket.playerId ? nextMatch.p2! : nextMatch.p1!;
+      const roundIdx =
+        nextMatch.round === 'final' ? 2 : nextMatch.round === 'semi' ? 1 : 0;
+      const stageId = STAGE_LIST[roundIdx % STAGE_LIST.length].id;
+      launchBattle({
+        mode: 'tournament',
+        p1Id: bracket.playerId,
+        p2Id: oppId,
+        stageId,
+        arcadeIdx: roundIdx,
+        arcadeTotal: 3,
+        survivalStreak: 0,
+        scoreCarry: 0,
+      });
+    },
+    [launchBattle],
+  );
+
   const startFromStageSelect = useCallback(() => {
     arcadeAudio.playMenuConfirm();
+    if (mode === 'tournament') {
+      const bracket = createTournamentBracket(save.selectedP1);
+      tournamentBracketRef.current = bracket;
+      setTournamentBracket(bracket);
+      setScreen('tournament_bracket');
+      return;
+    }
     if (mode === 'arcade') {
       const ladder = buildArcadeLadder(save.selectedP1);
       setArcadeLadder(ladder);
@@ -312,6 +403,12 @@ export default function App() {
     if (!result) return;
     arcadeAudio.playMenuConfirm();
 
+    if (mode === 'tournament') {
+      stopBattle();
+      setScreen('tournament_bracket');
+      return;
+    }
+
     if (mode === 'arcade' && arcadeStageIndex + 1 < arcadeLadder.length) {
       const nextIdx = arcadeStageIndex + 1;
       const nextOpp = arcadeLadder[nextIdx];
@@ -359,6 +456,7 @@ export default function App() {
     save.selectedP1,
     save.settings.survivalHealRatio,
     launchBattle,
+    stopBattle,
   ]);
 
   const handlePauseToggle = () => {
@@ -451,7 +549,14 @@ export default function App() {
           }}
           onContinue={() => {
             arcadeAudio.playMenuConfirm();
-            setScreen('stage_select');
+            if (mode === 'tournament') {
+              const bracket = createTournamentBracket(save.selectedP1);
+              tournamentBracketRef.current = bracket;
+              setTournamentBracket(bracket);
+              setScreen('tournament_bracket');
+            } else {
+              setScreen('stage_select');
+            }
           }}
         />
       )}
@@ -468,6 +573,26 @@ export default function App() {
             setScreen('character_select');
           }}
           onStartFight={startFromStageSelect}
+        />
+      )}
+
+      {screen === 'tournament_bracket' && tournamentBracket && (
+        <TournamentBracketScreen
+          bracket={tournamentBracket}
+          onStartNextMatch={() => {
+            arcadeAudio.playMenuConfirm();
+            startTournamentMatch(tournamentBracket);
+          }}
+          onRestartTournament={() => {
+            arcadeAudio.playMenuConfirm();
+            const fresh = createTournamentBracket(save.selectedP1);
+            tournamentBracketRef.current = fresh;
+            setTournamentBracket(fresh);
+          }}
+          onExit={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('menu');
+          }}
         />
       )}
 
@@ -517,6 +642,10 @@ export default function App() {
                 arcadeAudio.playMenuClick();
                 controllerRef.current?.resetTrainingPositions();
               }}
+              onSkipVersusIntro={() => {
+                arcadeAudio.playMenuClick();
+                controllerRef.current?.skipVersusIntro();
+              }}
             />
           )}
 
@@ -545,7 +674,18 @@ export default function App() {
             />
           )}
 
-          {result && (
+          {showArcadeEnding && result && (
+            <ArcadeEndingModal
+              fighterId={result.p1Id}
+              score={result.score}
+              onContinue={() => {
+                arcadeAudio.playMenuConfirm();
+                setShowArcadeEnding(false);
+              }}
+            />
+          )}
+
+          {result && !showArcadeEnding && (
             <ResultModal
               summary={result}
               hasNextArcadeStage={
@@ -563,6 +703,20 @@ export default function App() {
               }}
             />
           )}
+        </div>
+      )}
+
+      {newlyUnlockedToasts.length > 0 && (
+        <div className="pointer-events-none fixed bottom-6 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2.5 border-2 border-amber-400 bg-[#141019]/95 px-5 py-2.5 shadow-[0_0_25px_rgba(245,158,11,0.45)]">
+          <Trophy className="h-5 w-5 shrink-0 text-amber-300" />
+          <div className="text-xs">
+            <div className="font-mono-nums text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
+              Achievement Unlocked
+            </div>
+            <div className="font-display text-lg font-extrabold italic text-white">
+              {newlyUnlockedToasts.join(' · ')}
+            </div>
+          </div>
         </div>
       )}
 

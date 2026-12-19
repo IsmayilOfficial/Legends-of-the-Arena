@@ -15,7 +15,7 @@ export type StageId =
   | 'mountain_dojo'
   | 'underground_arena';
 
-export type GameMode = 'arcade' | 'versus' | 'training' | 'survival';
+export type GameMode = 'arcade' | 'versus' | 'training' | 'survival' | 'tournament';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
@@ -24,6 +24,7 @@ export type AppScreen =
   | 'menu'
   | 'character_select'
   | 'stage_select'
+  | 'tournament_bracket'
   | 'battle'
   | 'settings'
   | 'high_scores';
@@ -164,6 +165,8 @@ export interface FighterSnapshot {
   displayHp: number; // Trailing yellow/red bar
   energy: number;
   maxEnergy: number;
+  guard: number;
+  maxGuard: number;
   score: number;
   roundsWon: number;
   comboCount: number;
@@ -173,6 +176,11 @@ export interface FighterSnapshot {
   useAltPalette?: boolean;
 }
 
+export interface InputHistoryEntry {
+  id: number;
+  tokens: string[];
+}
+
 export interface TrainingStats {
   lastHitDamage: number;
   lastMoveName: string;
@@ -180,6 +188,7 @@ export interface TrainingStats {
   comboTotalDamage: number;
   maxCombo: number;
   dummyBehavior: 'stand' | 'crouch' | 'block' | 'attack';
+  inputHistory?: InputHistoryEntry[];
 }
 
 export interface HudSnapshot {
@@ -190,7 +199,7 @@ export interface HudSnapshot {
   roundNumber: number;
   roundsToWin: number;
   timer: number;
-  phase: 'intro' | 'fight' | 'round_over' | 'match_over';
+  phase: 'versus_intro' | 'intro' | 'fight' | 'round_over' | 'match_over';
   bannerText: string;
   bannerSubtext: string;
   paused: boolean;
@@ -201,6 +210,10 @@ export interface HudSnapshot {
   p1: FighterSnapshot;
   p2: FighterSnapshot;
   training?: TrainingStats;
+  versusBanter?: {
+    p1Line: string;
+    p2Line: string;
+  };
 }
 
 export interface MatchResultSummary {
@@ -220,6 +233,24 @@ export interface MatchResultSummary {
   arcadeCompleted: boolean;
   stageId: StageId;
   newHighScore: boolean;
+  parries?: number;
+  guardCrushes?: number;
+  wallBounces?: number;
+  superFinishers?: number;
+}
+
+export interface PlayerKeyBindings {
+  left: string;
+  right: string;
+  up: string;
+  down: string;
+  punch: string;
+  lightKick: string;
+  heavyKick: string;
+  throw: string;
+  block: string;
+  special: string;
+  super: string;
 }
 
 export interface HighScoreEntry {
@@ -244,6 +275,7 @@ export interface GameSettings {
   roundsToWin: 1 | 2 | 3;
   survivalHealRatio: number;   // 0..1
   showHitboxes: boolean;
+  keyBindingsP1?: Partial<PlayerKeyBindings>;
 }
 
 export interface SaveData {
@@ -253,6 +285,8 @@ export interface SaveData {
   selectedStage: StageId;
   unlockedFighters: FighterId[];
   arcadeVictories: number;
+  tournamentVictories: number;
+  unlockedAchievements: string[];
   totalWins: number;
   totalLosses: number;
   bestSurvivalStreak: number;

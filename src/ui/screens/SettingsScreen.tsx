@@ -1,6 +1,25 @@
-import { ArrowLeft, Maximize2 } from 'lucide-react';
-import type { Difficulty, GameSettings } from '../../game/types';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Maximize2, RotateCcw } from 'lucide-react';
+import {
+  DEFAULT_P1_KEY_BINDINGS,
+  formatKeyCode,
+} from '../../game/input/inputManager';
+import type { Difficulty, GameSettings, PlayerKeyBindings } from '../../game/types';
 import { requestLandscapeFullscreen } from '../../platform/mobile/capacitor';
+
+const BINDABLE_ACTIONS: { key: keyof PlayerKeyBindings; label: string }[] = [
+  { key: 'left', label: 'Move Left' },
+  { key: 'right', label: 'Move Right' },
+  { key: 'up', label: 'Jump' },
+  { key: 'down', label: 'Crouch' },
+  { key: 'punch', label: 'Punch' },
+  { key: 'lightKick', label: 'Light Kick' },
+  { key: 'heavyKick', label: 'Heavy Kick' },
+  { key: 'throw', label: 'Throw / Grab' },
+  { key: 'block', label: 'Block / Parry' },
+  { key: 'special', label: 'Special' },
+  { key: 'super', label: 'Super (100 SP)' },
+];
 
 interface SettingsScreenProps {
   settings: GameSettings;
@@ -15,6 +34,29 @@ export function SettingsScreen({
   onResetSave,
   onBack,
 }: SettingsScreenProps) {
+  const [rebinding, setRebinding] = useState<keyof PlayerKeyBindings | null>(null);
+
+  useEffect(() => {
+    if (!rebinding) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        setRebinding(null);
+        return;
+      }
+      onUpdate({
+        keyBindingsP1: {
+          ...settings.keyBindingsP1,
+          [rebinding]: e.code,
+        },
+      });
+      setRebinding(null);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [rebinding, settings.keyBindingsP1, onUpdate]);
+
   return (
     <div className="flex h-screen w-screen flex-col bg-[#0d0b10] px-5 py-5 sm:px-10 sm:py-6 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-stone-800 pb-3">
@@ -212,17 +254,63 @@ export function SettingsScreen({
           </div>
         </section>
 
+        {/* Custom P1 Key Remapping */}
+        <section className="space-y-3 border border-stone-800 bg-[#15111a] p-5 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-2xl font-bold italic text-stone-100">
+              Custom P1 Key Bindings
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                setRebinding(null);
+                onUpdate({ keyBindingsP1: undefined });
+              }}
+              className="flex items-center gap-1 border border-stone-600 px-3 py-1 text-[11px] font-semibold text-stone-300 hover:border-amber-400 hover:text-amber-300 cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Reset Defaults
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3 md:grid-cols-4">
+            {BINDABLE_ACTIONS.map(({ key, label }) => {
+              const code = settings.keyBindingsP1?.[key] ?? DEFAULT_P1_KEY_BINDINGS[key];
+              const active = rebinding === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setRebinding(active ? null : key)}
+                  className={`flex items-center justify-between border px-3 py-2 text-xs transition-colors cursor-pointer ${
+                    active
+                      ? 'border-amber-400 bg-amber-400/20 text-amber-200'
+                      : 'border-stone-700 bg-stone-900/70 text-stone-200 hover:border-amber-400/70'
+                  }`}
+                >
+                  <span className="truncate">{label}</span>
+                  <span className="font-mono-nums ml-2 font-bold text-amber-300">
+                    {active ? 'Press…' : formatKeyCode(code)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-stone-400">
+            Click any action and press a key to remap it (Esc cancels). Saved automatically to local storage.
+          </p>
+        </section>
+
         {/* Controls Reference & Save Reset */}
         <section className="flex flex-wrap items-center justify-between gap-4 border border-stone-800 bg-[#15111a] p-5 md:col-span-2 text-xs text-stone-300">
           <div className="space-y-1.5 leading-relaxed">
             <div>
-              <strong className="text-amber-300">P1 (Solo / Versus):</strong> WASD Move · Double-Tap Dash/Backdash · J/F Punch · K/G Light Kick · L/H Heavy Kick · S+J Uppercut · S+L Sweep · O/V Throw · Shift Block · U/E Special · B or S+U Super (100 SP)
+              <strong className="text-amber-300">P1 (Solo / Versus):</strong> WASD Move · Double-Tap Dash/Backdash · J/F Punch · K/G Light Kick · L/H Heavy Kick · S+J Uppercut · S+L Sweep · O/V Throw · Shift Block/Parry · U/E Special · B or S+U Super (100 SP)
             </div>
             <div>
-              <strong className="text-sky-300">P2 (Versus):</strong> Arrows Move · Double-Tap Dash · J/Num1 Punch · K/Num2 Light Kick · L/Num3 Heavy Kick · P/Num5 Throw · R-Shift Block · U/Num4 Special · Num6 Super (100 SP)
+              <strong className="text-sky-300">P2 (Versus):</strong> Arrows Move · Double-Tap Dash · J/Num1 Punch · K/Num2 Light Kick · L/Num3 Heavy Kick · P/Num5 Throw · R-Shift Block/Parry · U/Num4 Special · Num6 Super (100 SP)
             </div>
             <div>
-              <strong className="text-emerald-300">Gamepad / Fightstick:</strong> D-Pad/Stick Move · X Punch · A Light Kick · B Heavy Kick · Y Special · LB Block · RB Throw · LT/RT Super · Start Pause
+              <strong className="text-emerald-300">Gamepad / Fightstick:</strong> D-Pad/Stick Move · X Punch · A Light Kick · B Heavy Kick · Y Special · LB Block/Parry · RB Throw · LT/RT Super · Start Pause
             </div>
           </div>
           <button

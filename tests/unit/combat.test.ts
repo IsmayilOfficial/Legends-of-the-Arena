@@ -1,13 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { ACHIEVEMENTS, evaluateNewAchievements } from '../../src/data/achievements';
+import { FIGHTER_ENDINGS } from '../../src/data/characters/endings';
 import { FIGHTER_ROSTER, getFighterById } from '../../src/data/characters/roster';
-import { getVictoryQuote } from '../../src/data/characters/quotes';
-import { ATTACK_FRAME_DATA, SUPER_ENERGY_COST } from '../../src/game/config/constants';
+import { getIntroBanter, getVictoryQuote } from '../../src/data/characters/quotes';
+import {
+  ARENA_RIGHT,
+  ATTACK_FRAME_DATA,
+  GUARD_CRUSH_STUN,
+  GUARD_DAMAGE,
+  MAX_GUARD,
+  PARRY_ENERGY_BONUS,
+  PARRY_GUARD_RESTORE,
+  SUPER_ENERGY_COST,
+} from '../../src/game/config/constants';
 import { createEmptyInput } from '../../src/game/input/inputManager';
 import { GamepadInputManager } from '../../src/game/input/gamepadManager';
 import { createFighterEntity, stepFighterState } from '../../src/game/combat/stateMachine';
 import { getFighterHitbox, getFighterHurtbox, rectsOverlap } from '../../src/game/combat/hitbox';
 import { applyHitToDefender, resolveMeleeExchange } from '../../src/game/combat/combatResolver';
 import { FightingAIController } from '../../src/game/ai/aiController';
+import {
+  advanceTournamentBracket,
+  createTournamentBracket,
+  getNextPlayerMatch,
+} from '../../src/game/tournament/bracket';
 import { sanitizeSaveData } from '../../src/storage/saveSystem';
 
 describe('Combat State Machine & Physics', () => {
@@ -316,5 +332,208 @@ describe('AI Opponent & Save Sanitization', () => {
     expect(frame.super).toBe(false);
     expect(frame.superPressed).toBe(false);
     expect(gm.consumePausePressed()).toBe(false);
+  });
+
+  it('triggers Just-Frame Parry with zero damage, SP gain, and attacker stun', () => {
+    const attacker = createFighterEntity(1, getFighterById('bruno'), 400, 618, 1);
+    const defender = createFighterEntity(2, getFighterById('kairo'), 470, 618, -1);
+
+    const blockTap = createEmptyInput();
+    blockTap.block = true;
+    stepFighterState(defender, blockTap, attacker.x, 0.016, true);
+    expect(defender.parryWindowTimer).toBeGreaterThan(0);
+
+    const hpBefore = defender.hp;
+    const spBefore = defender.energy;
+    const evt = applyHitToDefender(attacker, defender, blockTap, 'heavy_kick', 455, 520);
+    expect(evt.parried).toBe(true);
+    expect(evt.damage).toBe(0);
+    expect(defender.hp).toBe(hpBefore);
+    expect(defender.energy).toBeCloseTo(spBefore + PARRY_ENERGY_BONUS, 0);
+    expect(attacker.state).toBe('hitstun');
+    expect(attacker.stunDuration).toBeGreaterThan(0);
+  });
+
+  it('applies Counter-Hit bonus damage and extra hitstun during attack startup', () => {
+    const attacker = createFighterEntity(1, getFighterById('ryuzen'), 400, 618, 1);
+    const idleDef = createFighterEntity(2, getFighterById('kairo'), 470, 618, -1);
+    const startupDef = createFighterEntity(2, getFighterById('kairo'), 470, 618, -1);
+    startupDef.activeAttack = 'heavy_kick';
+    startupDef.state = 'heavy_kick';
+    startupDef.stateTimer = ATTACK_FRAME_DATA.heavy_kick.startup * 0.5;
+
+    const normalEvt = applyHitToDefender(
+      createFighterEntity(1, getFighterById('ryuzen'), 400, 618, 1),
+      idleDef,
+      createEmptyInput(),
+      'punch',
+      455,
+      510,
+    );
+    const counterEvt = applyHitToDefender(
+      attacker,
+      startupDef,
+      createEmptyInput(),
+      'punch',
+      455,
+      510,
+    );
+    expect(counterEvt.counterHit).toBe(true);
+    expect(counterEvt.damage).toBeGreaterThan(normalEvt.damage);
+    expect(startupDef.stunDuration).toBeGreaterThan(idleDef.stunDuration);
+  });
+
+  it('triggers Wall Bounce once per airborne combo and supports air juggle relaunches', () => {
+    const defender = createFighterEntity(2, getFighterById('akira'), ARENA_RIGHT - 4, 520, -1);
+    defender.grounded = false;
+    defender.state = 'knockdown';
+    defender.vx = 420;
+    defender.vy = -100;
+
+    let bounced = 0;
+    stepFighterState(defender, createEmptyInput(), 400, 0.05, true, {
+      onWallBounce: () => {
+        bounced++;
+      },
+    });
+    expect(bounced).toBe(1);
+    expect(defender.wallBounceUsed).toBe(true);
+    expect(defender.vx).toBeLessThan(0);
+    expect(defender.vy).toBeLessThan(-300);
+
+    // Airborne juggle relaunch from second strike
+    const attacker = createFighterEntity(1, getFighterById('maya'), defender.x - 70, 618, 1);
+    const juggleEvt = applyHitToDefender(
+      attacker,
+      defender,
+      createEmptyInput(),
+      'punch',
+      defender.x - 20,
+      defender.y - 80,
+    );
+    expect(juggleEvt.juggled).toBe(true);
+    expect(defender.juggleCount).toBe(1);
+    expect(defender.vy).toBeLessThan(-250);
+  });
+
+  it('provides pre-fight rival banter and mirror-match lines for all 8 fighters', () => {
+    const rival = getIntroBanter('kairo', 'blaze');
+    expect(rival.p1Line.length).toBeGreaterThan(8);
+    expect(rival.p2Line.length).toBeGreaterThan(8);
+    const mirror = getIntroBanter('kairo', 'kairo');
+    expect(mirror.p2Line.toLowerCase()).toContain('mirror');
+  });
+
+  it('drains Guard Meter on block, restores on parry, and triggers Guard Crush stun at zero', () => {
+    const attacker = createFighterEntity(1, getFighterById('bruno'), 400, 618, 1);
+    const defender = createFighterEntity(2, getFighterById('kairo'), 470, 618, -1);
+    const blockInput = createEmptyInput();
+    blockInput.block = true;
+
+    expect(defender.guard).toBe(MAX_GUARD);
+    const blockEvt = applyHitToDefender(attacker, defender, blockInput, 'heavy_kick', 455, 520);
+    expect(blockEvt.blocked).toBe(true);
+    expect(defender.guard).toBe(MAX_GUARD - GUARD_DAMAGE.heavy_kick);
+
+    // Parry restores guard gauge
+    const guardAfterBlock = defender.guard;
+    defender.parryWindowTimer = 0.1;
+    const parryEvt = applyHitToDefender(attacker, defender, blockInput, 'punch', 455, 520);
+    expect(parryEvt.parried).toBe(true);
+    expect(defender.guard).toBe(Math.min(MAX_GUARD, guardAfterBlock + PARRY_GUARD_RESTORE));
+
+    // Guard Crush triggers when remaining guard drops to zero
+    defender.guard = GUARD_DAMAGE.heavy_kick - 1;
+    defender.parryWindowTimer = 0;
+    defender.invulnerableTimer = 0;
+    const crushEvt = applyHitToDefender(attacker, defender, blockInput, 'heavy_kick', 455, 520);
+    expect(crushEvt.guardCrushed).toBe(true);
+    expect(crushEvt.blocked).toBe(false);
+    expect(defender.stunDuration).toBeGreaterThanOrEqual(GUARD_CRUSH_STUN);
+    expect(defender.guard).toBe(MAX_GUARD);
+  });
+
+  it('advances an 8-fighter Tournament Bracket to crown player champion or CPU champion on loss', () => {
+    let bracket = createTournamentBracket('kairo');
+    expect(bracket.quarters).toHaveLength(4);
+    expect(getNextPlayerMatch(bracket)?.round).toBe('quarter');
+
+    // Win Quarterfinal -> Semifinal -> Grand Final
+    bracket = advanceTournamentBracket(bracket, true);
+    expect(getNextPlayerMatch(bracket)?.round).toBe('semi');
+    bracket = advanceTournamentBracket(bracket, true);
+    expect(getNextPlayerMatch(bracket)?.round).toBe('final');
+    bracket = advanceTournamentBracket(bracket, true);
+    expect(bracket.champion).toBe('kairo');
+    expect(bracket.eliminated).toBe(false);
+    expect(getNextPlayerMatch(bracket)).toBeNull();
+
+    // Losing in Quarterfinal simulates a valid CPU champion
+    let loseBracket = createTournamentBracket('maya');
+    loseBracket = advanceTournamentBracket(loseBracket, false);
+    expect(loseBracket.eliminated).toBe(true);
+    expect(loseBracket.champion).not.toBeNull();
+    expect(loseBracket.champion).not.toBe('maya');
+  });
+
+  it('evaluates new achievements without duplicates and defines endings for all 8 fighters', () => {
+    const baseSave = sanitizeSaveData({ unlockedAchievements: ['first_victory'] });
+    const summary = {
+      mode: 'tournament' as const,
+      difficulty: 'normal' as const,
+      won: true,
+      p1Id: 'kairo' as const,
+      p2Id: 'shadow' as const,
+      winnerId: 'kairo' as const,
+      winnerName: 'Kairo',
+      stageId: 'waterfall_forest' as const,
+      roundsWon: 2,
+      roundsLost: 0,
+      score: 12000,
+      maxCombo: 6,
+      perfectRounds: 1,
+      survivalWins: 0,
+      arcadeCompleted: false,
+      newHighScore: false,
+      parries: 1,
+      guardCrushes: 1,
+      wallBounces: 1,
+      superFinishers: 1,
+    };
+
+    const newly = evaluateNewAchievements(baseSave, summary, true);
+    expect(newly).not.toContain('first_victory');
+    expect(newly).toContain('combo_artist');
+    expect(newly).toContain('parry_master');
+    expect(newly).toContain('guard_shatter');
+    expect(newly).toContain('wall_breaker');
+    expect(newly).toContain('superstar');
+    expect(newly).toContain('untouchable');
+    expect(newly).toContain('tournament_victor');
+    expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(10);
+
+    for (const fighter of FIGHTER_ROSTER) {
+      const ending = FIGHTER_ENDINGS[fighter.id];
+      expect(ending.epilogueTitle.length).toBeGreaterThan(3);
+      expect(ending.story.length).toBeGreaterThan(20);
+      expect(ending.closingLine.length).toBeGreaterThan(8);
+    }
+  });
+
+  it('sanitizes tournament victories, unlocked achievements, and custom P1 key bindings', () => {
+    const clean = sanitizeSaveData({
+      tournamentVictories: 3,
+      unlockedAchievements: ['first_victory', 123, 'parry_master'],
+      settings: {
+        keyBindingsP1: {
+          punch: 'KeyJ',
+          invalidAction: 'KeyZ',
+          block: 42,
+        },
+      },
+    });
+    expect(clean.tournamentVictories).toBe(3);
+    expect(clean.unlockedAchievements).toEqual(['first_victory', 'parry_master']);
+    expect(clean.settings.keyBindingsP1).toEqual({ punch: 'KeyJ' });
   });
 });

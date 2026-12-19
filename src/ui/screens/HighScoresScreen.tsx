@@ -1,4 +1,5 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Trophy } from 'lucide-react';
+import { ACHIEVEMENTS } from '../../data/achievements';
 import { getFighterById } from '../../data/characters/roster';
 import type { SaveData } from '../../game/types';
 import { FighterPortrait } from '../components/FighterPortrait';
@@ -27,11 +28,17 @@ export function HighScoresScreen({ save, onBack }: HighScoresScreenProps) {
       </div>
 
       <div className="mx-auto mt-6 w-full max-w-3xl space-y-6">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-center">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-center">
           <div className="border border-stone-800 bg-[#15111a] p-3">
             <div className="text-[11px] uppercase text-stone-400">Arcade Clears</div>
             <div className="font-mono-nums text-2xl font-bold text-amber-300">
               {save.arcadeVictories}
+            </div>
+          </div>
+          <div className="border border-stone-800 bg-[#15111a] p-3">
+            <div className="text-[11px] uppercase text-stone-400">Tournaments</div>
+            <div className="font-mono-nums text-2xl font-bold text-yellow-200">
+              {save.tournamentVictories}
             </div>
           </div>
           <div className="border border-stone-800 bg-[#15111a] p-3">
@@ -105,6 +112,56 @@ export function HighScoresScreen({ save, onBack }: HighScoresScreenProps) {
             </table>
           )}
         </div>
+
+        {/* Unlockable Achievements Trophy Grid */}
+        <section className="space-y-3 pb-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display flex items-center gap-2 text-2xl font-bold italic text-amber-300">
+              <Trophy className="h-5 w-5" />
+              ACHIEVEMENTS
+            </h2>
+            <span className="font-mono-nums text-xs text-stone-400">
+              {save.unlockedAchievements.length} / {ACHIEVEMENTS.length} Unlocked
+            </span>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {ACHIEVEMENTS.map((ach) => {
+              const unlocked = save.unlockedAchievements.includes(ach.id);
+              return (
+                <div
+                  key={ach.id}
+                  className={`flex items-start gap-3 border p-3 ${
+                    unlocked
+                      ? ach.tier === 'gold'
+                        ? 'border-amber-400/80 bg-amber-500/10'
+                        : ach.tier === 'silver'
+                          ? 'border-cyan-400/70 bg-cyan-500/10'
+                          : 'border-orange-400/60 bg-orange-500/10'
+                      : 'border-stone-800 bg-[#15111a]/60 opacity-55'
+                  }`}
+                >
+                  <Trophy
+                    className={`mt-0.5 h-5 w-5 shrink-0 ${
+                      unlocked
+                        ? ach.tier === 'gold'
+                          ? 'text-amber-300'
+                          : ach.tier === 'silver'
+                            ? 'text-cyan-300'
+                            : 'text-orange-300'
+                        : 'text-stone-600'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-display text-lg font-bold italic leading-tight text-stone-100">
+                      {ach.title}
+                    </div>
+                    <div className="text-[11px] text-stone-400">{ach.description}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       </div>
     </div>
   );

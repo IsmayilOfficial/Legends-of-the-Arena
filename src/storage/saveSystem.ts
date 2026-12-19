@@ -7,6 +7,7 @@ import type {
   GameMode,
   GameSettings,
   HighScoreEntry,
+  PlayerKeyBindings,
   SaveData,
   StageId,
 } from '../game/types';
@@ -33,6 +34,8 @@ export function createDefaultSaveData(): SaveData {
     selectedStage: 'waterfall_forest',
     unlockedFighters: FIGHTER_ROSTER.map((f) => f.id),
     arcadeVictories: 0,
+    tournamentVictories: 0,
+    unlockedAchievements: [],
     totalWins: 0,
     totalLosses: 0,
     bestSurvivalStreak: 0,
@@ -44,7 +47,20 @@ export function createDefaultSaveData(): SaveData {
 const VALID_FIGHTER_IDS = new Set<string>(FIGHTER_ROSTER.map((f) => f.id));
 const VALID_STAGE_IDS = new Set<string>(STAGE_LIST.map((s) => s.id));
 const VALID_DIFFICULTIES = new Set<string>(['easy', 'normal', 'hard']);
-const VALID_MODES = new Set<string>(['arcade', 'versus', 'training', 'survival']);
+const VALID_MODES = new Set<string>(['arcade', 'versus', 'training', 'survival', 'tournament']);
+const VALID_BINDING_KEYS = new Set<keyof PlayerKeyBindings>([
+  'left',
+  'right',
+  'up',
+  'down',
+  'punch',
+  'lightKick',
+  'heavyKick',
+  'throw',
+  'block',
+  'special',
+  'super',
+]);
 
 function clamp(n: unknown, min: number, max: number, fallback: number): number {
   if (typeof n !== 'number' || Number.isNaN(n)) return fallback;
@@ -130,6 +146,17 @@ export function sanitizeSaveData(raw: unknown): SaveData {
       0,
       Math.floor(typeof obj.arcadeVictories === 'number' ? obj.arcadeVictories : 0),
     ),
+    tournamentVictories: Math.max(
+      0,
+      Math.floor(typeof obj.tournamentVictories === 'number' ? obj.tournamentVictories : 0),
+    ),
+    unlockedAchievements: Array.isArray(obj.unlockedAchievements)
+      ? Array.from(
+          new Set(
+            obj.unlockedAchievements.filter((id): id is string => typeof id === 'string'),
+          ),
+        )
+      : [],
     totalWins: Math.max(0, Math.floor(typeof obj.totalWins === 'number' ? obj.totalWins : 0)),
     totalLosses: Math.max(0, Math.floor(typeof obj.totalLosses === 'number' ? obj.totalLosses : 0)),
     bestSurvivalStreak: Math.max(
@@ -170,8 +197,21 @@ export function sanitizeSaveData(raw: unknown): SaveData {
         typeof rawSettings.showHitboxes === 'boolean'
           ? rawSettings.showHitboxes
           : defaults.settings.showHitboxes,
+      keyBindingsP1: sanitizeKeyBindings(rawSettings.keyBindingsP1),
     },
   };
+}
+
+function sanitizeKeyBindings(raw: unknown): Partial<PlayerKeyBindings> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: Partial<PlayerKeyBindings> = {};
+  for (const key of VALID_BINDING_KEYS) {
+    if (typeof obj[key] === 'string' && obj[key].length > 0 && obj[key].length <= 24) {
+      out[key] = obj[key] as string;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function loadSaveData(): SaveData {

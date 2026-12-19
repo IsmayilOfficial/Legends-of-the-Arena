@@ -1,4 +1,31 @@
-import type { InputFrame } from '../types';
+import type { InputFrame, PlayerKeyBindings } from '../types';
+
+export const DEFAULT_P1_KEY_BINDINGS: PlayerKeyBindings = {
+  left: 'KeyA',
+  right: 'KeyD',
+  up: 'KeyW',
+  down: 'KeyS',
+  punch: 'KeyJ',
+  lightKick: 'KeyK',
+  heavyKick: 'KeyL',
+  throw: 'KeyO',
+  block: 'ShiftLeft',
+  special: 'KeyU',
+  super: 'KeyB',
+};
+
+export function formatKeyCode(code: string): string {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code === 'ShiftLeft') return 'L-Shift';
+  if (code === 'ShiftRight') return 'R-Shift';
+  if (code === 'Space') return 'Space';
+  if (code === 'ArrowLeft') return '←';
+  if (code === 'ArrowRight') return '→';
+  if (code === 'ArrowUp') return '↑';
+  if (code === 'ArrowDown') return '↓';
+  return code;
+}
 
 export function createEmptyInput(): InputFrame {
   return {
@@ -27,6 +54,7 @@ export function createEmptyInput(): InputFrame {
 export class KeyboardInputManager {
   private held = new Set<string>();
   private justPressed = new Set<string>();
+  private customP1: Partial<PlayerKeyBindings> = {};
   private boundKeyDown: (e: KeyboardEvent) => void;
   private boundKeyUp: (e: KeyboardEvent) => void;
   private boundBlur: () => void;
@@ -80,18 +108,26 @@ export class KeyboardInputManager {
     return codes.some((c) => this.justPressed.has(c));
   }
 
+  public setCustomP1Bindings(bindings?: Partial<PlayerKeyBindings>): void {
+    this.customP1 = bindings ? { ...bindings } : {};
+  }
+
   public readPlayer1(singlePlayerMode: boolean): InputFrame {
-    const leftCodes = singlePlayerMode ? ['KeyA', 'ArrowLeft'] : ['KeyA'];
-    const rightCodes = singlePlayerMode ? ['KeyD', 'ArrowRight'] : ['KeyD'];
-    const upCodes = singlePlayerMode ? ['KeyW', 'ArrowUp'] : ['KeyW'];
-    const downCodes = singlePlayerMode ? ['KeyS', 'ArrowDown'] : ['KeyS'];
-    const punchCodes = singlePlayerMode ? ['KeyJ', 'KeyF', 'KeyZ'] : ['KeyF', 'KeyG'];
-    const lightKickCodes = singlePlayerMode ? ['KeyK', 'KeyG', 'KeyX'] : ['KeyH'];
-    const heavyKickCodes = singlePlayerMode ? ['KeyL', 'KeyH', 'KeyC'] : ['KeyT'];
-    const blockCodes = singlePlayerMode ? ['ShiftLeft', 'KeyI', 'Space'] : ['ShiftLeft', 'KeyR'];
-    const specialCodes = singlePlayerMode ? ['KeyU', 'KeyE', 'Enter'] : ['KeyE', 'KeyY'];
-    const superCodes = singlePlayerMode ? ['KeyB'] : ['KeyB'];
-    const throwCodes = singlePlayerMode ? ['KeyO', 'KeyV'] : ['KeyV'];
+    const c = this.customP1;
+    const withCustom = (custom: string | undefined, defaults: string[]) =>
+      custom ? [custom, ...defaults.filter((d) => d !== custom)] : defaults;
+
+    const leftCodes = withCustom(c.left, singlePlayerMode ? ['KeyA', 'ArrowLeft'] : ['KeyA']);
+    const rightCodes = withCustom(c.right, singlePlayerMode ? ['KeyD', 'ArrowRight'] : ['KeyD']);
+    const upCodes = withCustom(c.up, singlePlayerMode ? ['KeyW', 'ArrowUp'] : ['KeyW']);
+    const downCodes = withCustom(c.down, singlePlayerMode ? ['KeyS', 'ArrowDown'] : ['KeyS']);
+    const punchCodes = withCustom(c.punch, singlePlayerMode ? ['KeyJ', 'KeyF', 'KeyZ'] : ['KeyF', 'KeyG']);
+    const lightKickCodes = withCustom(c.lightKick, singlePlayerMode ? ['KeyK', 'KeyG', 'KeyX'] : ['KeyH']);
+    const heavyKickCodes = withCustom(c.heavyKick, singlePlayerMode ? ['KeyL', 'KeyH', 'KeyC'] : ['KeyT']);
+    const blockCodes = withCustom(c.block, singlePlayerMode ? ['ShiftLeft', 'KeyI', 'Space'] : ['ShiftLeft', 'KeyR']);
+    const specialCodes = withCustom(c.special, singlePlayerMode ? ['KeyU', 'KeyE', 'Enter'] : ['KeyE', 'KeyY']);
+    const superCodes = withCustom(c.super, ['KeyB']);
+    const throwCodes = withCustom(c.throw, singlePlayerMode ? ['KeyO', 'KeyV'] : ['KeyV']);
     const runCodes = singlePlayerMode ? ['KeyQ'] : ['KeyQ'];
 
     return {

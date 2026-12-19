@@ -103,3 +103,81 @@ export function getVictoryQuote(winnerId: FighterId, loserId: FighterId): string
   const idx = (winnerId.length + loserId.length) % set.general.length;
   return set.general[idx];
 }
+
+const FIGHTER_INTRO_LINES: Record<FighterId, { default: string; rivals: Partial<Record<FighterId, string>> }> = {
+  kairo: {
+    default: 'Show me the discipline behind your fists.',
+    rivals: {
+      blaze: 'Slow down, Blaze — flames burn faster than skill.',
+      shadow: 'Step into the light and fight with honor!',
+      bruno: 'Even mountains yield to a steady tide.',
+    },
+  },
+  bruno: {
+    default: 'Hope that floor is reinforced!',
+    rivals: {
+      viktor: 'Time to settle who rules the heavyweight ring!',
+      akira: 'Hold still for one second and see what happens!',
+    },
+  },
+  akira: {
+    default: 'Catch the wind if you can.',
+    rivals: {
+      ryuzen: 'Let’s test steel against speed, samurai.',
+      shadow: 'One phantom leaves too many shadows behind.',
+    },
+  },
+  viktor: {
+    default: 'No ropes out here. Only grit.',
+    rivals: {
+      bruno: 'Bring the hammer, Bruno — I’ll bring the storm!',
+      maya: 'Fancy footwork won’t stop a northern lariat.',
+    },
+  },
+  maya: {
+    default: 'Keep your eyes on my stance — not my smile.',
+    rivals: {
+      akira: 'Race you to the first knock-out!',
+      kairo: 'Ready for a real sparring match, Kairo?',
+    },
+  },
+  ryuzen: {
+    default: 'Draw your resolve before I draw my blade.',
+    rivals: {
+      shadow: 'No illusion escapes a quiet blade.',
+      blaze: 'Fire leaps wildly. Steel waits for one opening.',
+    },
+  },
+  blaze: {
+    default: 'Turn up the heat — crowd’s waiting!',
+    rivals: {
+      kairo: 'Don’t blink or you’ll miss the fireworks!',
+      ryuzen: 'Let’s see if old traditions handle turbo speed!',
+    },
+  },
+  shadow: {
+    default: 'Three seconds of silence. That is all I need.',
+    rivals: {
+      ryuzen: 'Turn around when the lights flicker, samurai.',
+      kairo: 'Your calm ends inside the eclipse.',
+    },
+  },
+};
+
+export function getIntroBanter(
+  p1Id: FighterId,
+  p2Id: FighterId,
+): { p1Line: string; p2Line: string } {
+  const p1Set = FIGHTER_INTRO_LINES[p1Id];
+  const p2Set = FIGHTER_INTRO_LINES[p2Id];
+  if (p1Id === p2Id) {
+    return {
+      p1Line: p1Set.default,
+      p2Line: 'Mirror match — let’s see which stance prevails!',
+    };
+  }
+  return {
+    p1Line: p1Set.rivals[p2Id] ?? p1Set.default,
+    p2Line: p2Set.rivals[p1Id] ?? p2Set.default,
+  };
+}

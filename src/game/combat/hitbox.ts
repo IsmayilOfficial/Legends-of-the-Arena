@@ -14,6 +14,7 @@ export interface FighterBoxInput {
   stateTimer: number;
   activeAttack: AttackKind | null;
   config: FighterConfig;
+  grounded?: boolean;
 }
 
 export function rectsOverlap(a: Rect, b: Rect): boolean {
@@ -29,7 +30,8 @@ export function getFighterHurtbox(f: FighterBoxInput): Rect {
   const width = BASE_HURTBOX_WIDTH * f.config.widthScale;
   const fullHeight = BASE_HURTBOX_HEIGHT * f.config.heightScale;
   const isCrouching = f.state === 'crouch' || f.state === 'sweep';
-  const isDown = f.state === 'knockdown' || f.state === 'defeat';
+  const isGrounded = f.grounded ?? true;
+  const isDown = (f.state === 'knockdown' || f.state === 'defeat') && isGrounded;
 
   if (isDown) {
     const downWidth = fullHeight * 0.68;

@@ -32,7 +32,8 @@ export function ResultModal({
         : 'DEFEAT';
 
   const canAdvanceSurvival = summary.mode === 'survival' && summary.won;
-  const showNextButton = hasNextArcadeStage || canAdvanceSurvival;
+  const isTournament = summary.mode === 'tournament';
+  const showNextButton = hasNextArcadeStage || canAdvanceSurvival || isTournament;
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/76 px-4">
@@ -91,7 +92,11 @@ export function ResultModal({
               onClick={onContinueNext}
               className="font-display bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-2.5 text-2xl font-extrabold italic tracking-wider text-stone-950 hover:brightness-110 transition-all cursor-pointer"
             >
-              {canAdvanceSurvival ? 'NEXT CHALLENGER' : 'NEXT STAGE'}
+              {isTournament
+                ? 'VIEW BRACKET'
+                : canAdvanceSurvival
+                  ? 'NEXT CHALLENGER'
+                  : 'NEXT STAGE'}
             </button>
           ) : (
             <button

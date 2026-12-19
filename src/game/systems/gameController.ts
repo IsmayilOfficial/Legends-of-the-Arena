@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
 import { BootScene } from '../scenes/BootScene';
 import { BattleScene, type BattleLaunchConfig } from '../scenes/BattleScene';
-import type { TrainingStats } from '../types';
+import type { PlayerKeyBindings, TrainingStats } from '../types';
 
 export class ArenaGameController {
   private game: Phaser.Game | null = null;
@@ -45,12 +45,20 @@ export class ArenaGameController {
     this.getBattleScene()?.setShowHitboxes(show);
   }
 
+  public setCustomP1Bindings(bindings?: Partial<PlayerKeyBindings>): void {
+    this.getBattleScene()?.setCustomP1Bindings(bindings);
+  }
+
   public setTrainingDummyBehavior(behavior: TrainingStats['dummyBehavior']): void {
     this.getBattleScene()?.setTrainingDummyBehavior(behavior);
   }
 
   public resetTrainingPositions(): void {
     this.getBattleScene()?.resetTrainingPositions();
+  }
+
+  public skipVersusIntro(): void {
+    this.getBattleScene()?.skipVersusIntro();
   }
 
   public getP1RemainingHp(): number {

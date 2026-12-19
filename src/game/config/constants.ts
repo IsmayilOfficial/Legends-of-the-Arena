@@ -22,6 +22,29 @@ export const DOUBLE_TAP_WINDOW = 0.24;
 export const DASH_FORWARD_DURATION = 0.22;
 export const DASH_BACK_DURATION = 0.20;
 export const BACKDASH_INVULN_DURATION = 0.13;
+export const PARRY_WINDOW = 0.14;
+export const PARRY_ENERGY_BONUS = 18;
+export const PARRY_ATTACKER_STUN = 0.24;
+export const COUNTER_HIT_MULTIPLIER = 1.25;
+export const COUNTER_HIT_BONUS_STUN = 0.12;
+export const WALL_BOUNCE_MIN_VX = 260;
+export const WALL_BOUNCE_VX = 260;
+export const WALL_BOUNCE_VY = -440;
+export const MAX_GUARD = 100;
+export const GUARD_REGEN_RATE = 14;
+export const GUARD_CRUSH_STUN = 1.35;
+export const PARRY_GUARD_RESTORE = 20;
+
+export const GUARD_DAMAGE: Record<AttackKind, number> = {
+  punch: 10,
+  light_kick: 12,
+  heavy_kick: 22,
+  uppercut: 20,
+  sweep: 18,
+  throw: 0,
+  special: 28,
+  super: 44,
+};
 
 export interface AttackFrameData {
   label: string;

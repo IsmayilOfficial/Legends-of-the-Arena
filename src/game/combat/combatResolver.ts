@@ -1,7 +1,15 @@
 import {
   ATTACK_FRAME_DATA,
   COMBO_SCORE_MULTIPLIER,
+  COUNTER_HIT_BONUS_STUN,
+  COUNTER_HIT_MULTIPLIER,
+  GUARD_CRUSH_STUN,
+  GUARD_DAMAGE,
   MAX_ENERGY,
+  MAX_GUARD,
+  PARRY_ATTACKER_STUN,
+  PARRY_ENERGY_BONUS,
+  PARRY_GUARD_RESTORE,
 } from '../config/constants';
 import type { AttackKind, InputFrame } from '../types';
 import { getFighterHitbox, getFighterHurtbox, rectsOverlap } from './hitbox';
@@ -21,6 +29,10 @@ export interface HitResolutionEvent {
   comboCount: number;
   isKo: boolean;
   clashed?: boolean;
+  parried?: boolean;
+  guardCrushed?: boolean;
+  counterHit?: boolean;
+  juggled?: boolean;
 }
 
 export function computeDamage(
@@ -51,10 +63,79 @@ export function applyHitToDefender(
   const blocked = !isThrow && isActivelyGuarding(defender, defenderInput, data.hitHeight);
 
   if (blocked) {
+    // Just-frame Parry: zero damage, big SP & guard reward, brief attacker stun for punish
+    if (defender.parryWindowTimer > 0) {
+      defender.parryWindowTimer = 0;
+      defender.invulnerableTimer = 0.16;
+      defender.energy = Math.min(MAX_ENERGY, defender.energy + PARRY_ENERGY_BONUS);
+      defender.guard = Math.min(MAX_GUARD, defender.guard + PARRY_GUARD_RESTORE);
+      defender.state = 'block';
+      defender.stateTimer = 0;
+      defender.stunDuration = 0.04;
+      defender.squashX = 1.12;
+      defender.squashY = 0.92;
+
+      attacker.state = 'hitstun';
+      attacker.stateTimer = 0;
+      attacker.stunDuration = PARRY_ATTACKER_STUN;
+      attacker.activeAttack = null;
+      attacker.attackHasHit = true;
+      attacker.vx = -attacker.facing * 145;
+
+      return {
+        attacker,
+        defender,
+        kind,
+        label: 'PARRY',
+        damage: 0,
+        blocked: true,
+        parried: true,
+        hitX,
+        hitY,
+        hitstop: 0.105,
+        shakeIntensity: 0.012,
+        comboCount: attacker.comboCount,
+        isKo: false,
+      };
+    }
+
     const chip = Math.max(1, Math.round(data.chipDamage * damageMultiplier));
     defender.hp = Math.max(1, defender.hp - chip);
     defender.energy = Math.min(MAX_ENERGY, defender.energy + data.energyGainDefender);
     attacker.energy = Math.min(MAX_ENERGY, attacker.energy + Math.round(data.energyGainAttacker * 0.5));
+
+    const gDmg = Math.round((GUARD_DAMAGE[kind] ?? 12) * damageMultiplier);
+    defender.guard = Math.max(0, defender.guard - gDmg);
+
+    // Guard Crush shatters defense and leaves defender wide open!
+    if (defender.guard <= 0) {
+      defender.guard = MAX_GUARD;
+      defender.state = 'hitstun';
+      defender.stateTimer = 0;
+      defender.stunDuration = GUARD_CRUSH_STUN;
+      defender.vx = attacker.facing * Math.max(260, data.knockbackX * 0.9);
+      defender.hitFlashTimer = 0.28;
+      defender.squashX = 0.82;
+      defender.squashY = 1.18;
+      attacker.score += 350;
+
+      return {
+        attacker,
+        defender,
+        kind,
+        label: 'GUARD CRUSH',
+        damage: chip,
+        blocked: false,
+        guardCrushed: true,
+        hitX,
+        hitY,
+        hitstop: 0.13,
+        shakeIntensity: 0.02,
+        comboCount: attacker.comboCount,
+        isKo: false,
+      };
+    }
+
     defender.vx = attacker.facing * data.knockbackX * 0.55;
     defender.state = 'block';
     defender.stateTimer = 0;
@@ -77,6 +158,19 @@ export function applyHitToDefender(
     };
   }
 
+  // Counter-hit bonus when catching opponent during their attack startup/active frames
+  let counterHit = false;
+  if (defender.activeAttack && !isThrow) {
+    const defData = ATTACK_FRAME_DATA[defender.activeAttack];
+    if (defender.stateTimer < defData.startup + defData.active) {
+      counterHit = true;
+    }
+  }
+
+  const effectiveDamageMult = counterHit
+    ? damageMultiplier * COUNTER_HIT_MULTIPLIER
+    : damageMultiplier;
+
   // Clean hit connects
   attacker.comboCount = attacker.comboTimer > 0 ? attacker.comboCount + 1 : 1;
   attacker.comboTimer = 1.65;
@@ -85,35 +179,48 @@ export function applyHitToDefender(
   const damage = computeDamage(
     attacker,
     defender,
-    data.damage * damageMultiplier,
+    data.damage * effectiveDamageMult,
     attacker.comboCount,
   );
   attacker.comboDamage += damage;
 
   defender.hp = Math.max(0, defender.hp - damage);
-  defender.hitFlashTimer = 0.14;
+  defender.hitFlashTimer = counterHit ? 0.2 : 0.14;
   defender.squashX = 0.88;
   defender.squashY = 1.12;
-  defender.vx = attacker.facing * data.knockbackX;
 
   attacker.energy = Math.min(MAX_ENERGY, attacker.energy + data.energyGainAttacker);
   defender.energy = Math.min(MAX_ENERGY, defender.energy + data.energyGainDefender);
 
   const comboBonus = (attacker.comboCount - 1) * COMBO_SCORE_MULTIPLIER;
-  attacker.score += data.scoreValue + comboBonus;
+  attacker.score += data.scoreValue + comboBonus + (counterHit ? 200 : 0);
 
   const isKo = defender.hp <= 0;
+  const juggled =
+    !isKo &&
+    !defender.grounded &&
+    (defender.state === 'hitstun' || defender.state === 'knockdown' || defender.state === 'jump');
 
-  if (isKo || data.causesKnockdown) {
+  if (juggled) {
+    defender.juggleCount++;
+    const jugglePop = Math.min(130, defender.juggleCount * 28);
+    defender.vx = attacker.facing * Math.max(165, data.knockbackX * 0.78);
+    defender.vy = Math.min(-260, -400 + jugglePop);
+    defender.state = 'knockdown';
+    defender.stateTimer = 0;
+    defender.stunDuration = 0.65;
+  } else if (isKo || data.causesKnockdown) {
+    defender.vx = attacker.facing * (counterHit ? data.knockbackX * 1.15 : data.knockbackX);
     defender.state = isKo ? 'defeat' : 'knockdown';
     defender.stateTimer = 0;
     defender.stunDuration = isKo ? 2.5 : 0.72;
     defender.vy = data.knockbackY !== 0 ? data.knockbackY : -320;
     defender.grounded = false;
   } else {
+    defender.vx = attacker.facing * data.knockbackX;
     defender.state = 'hitstun';
     defender.stateTimer = 0;
-    defender.stunDuration = data.hitstun;
+    defender.stunDuration = data.hitstun + (counterHit ? COUNTER_HIT_BONUS_STUN : 0);
   }
 
   defender.activeAttack = null;
@@ -126,10 +233,12 @@ export function applyHitToDefender(
     label: customLabel ?? data.label,
     damage,
     blocked: false,
+    counterHit,
+    juggled,
     hitX,
     hitY,
-    hitstop: isKo ? 0.14 : data.hitstop,
-    shakeIntensity: isKo ? 0.022 : data.shakeIntensity,
+    hitstop: isKo ? 0.14 : data.hitstop + (counterHit ? 0.032 : 0),
+    shakeIntensity: isKo ? 0.022 : data.shakeIntensity + (counterHit ? 0.006 : 0),
     comboCount: attacker.comboCount,
     isKo,
   };
