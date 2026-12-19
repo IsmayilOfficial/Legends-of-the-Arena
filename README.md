@@ -1,8 +1,22 @@
 <div align="center">
 
+<a href="https://legends-of-the-arena.ai.studio/" target="_blank" rel="noopener noreferrer">
+  <img src="src/assets/images/game_logo_1797708196498.jpg" alt="Legends of the Arena Logo" width="760" />
+</a>
+
 # LEGENDS OF THE ARENA
 
 **A retro 1990s 2D arcade fighting game engineered for desktop browsers, mobile browsers, and Android.**
+
+<p>
+  <a href="https://legends-of-the-arena.ai.studio/" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/PLAY%20NOW-LEGENDS%20OF%20THE%20ARENA-F59E0B?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Play Legends of the Arena Live" />
+  </a>
+</p>
+
+<p>
+  <strong>Live Game:</strong> <a href="https://legends-of-the-arena.ai.studio/" target="_blank" rel="noopener noreferrer">https://legends-of-the-arena.ai.studio/</a>
+</p>
 
 <p>
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
@@ -18,6 +32,7 @@
 </p>
 
 <p>
+  <a href="https://legends-of-the-arena.ai.studio/" target="_blank" rel="noopener noreferrer">Play Live</a> ·
   <a href="#gameplay-video-walkthrough">Video Walkthrough</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#tools--tech-stack">Tools & Stack</a> ·
