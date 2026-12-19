@@ -12,11 +12,13 @@ export function createEmptyInput(): InputFrame {
     lightKick: false,
     heavyKick: false,
     special: false,
+    throw: false,
     jumpPressed: false,
     punchPressed: false,
     lightKickPressed: false,
     heavyKickPressed: false,
     specialPressed: false,
+    throwPressed: false,
   };
 }
 
@@ -86,6 +88,7 @@ export class KeyboardInputManager {
     const heavyKickCodes = singlePlayerMode ? ['KeyL', 'KeyH', 'KeyC'] : ['KeyT'];
     const blockCodes = singlePlayerMode ? ['ShiftLeft', 'KeyI', 'Space'] : ['ShiftLeft', 'KeyR'];
     const specialCodes = singlePlayerMode ? ['KeyU', 'KeyE', 'Enter'] : ['KeyE', 'KeyY'];
+    const throwCodes = singlePlayerMode ? ['KeyO', 'KeyV'] : ['KeyV'];
     const runCodes = singlePlayerMode ? ['KeyQ'] : ['KeyQ'];
 
     return {
@@ -99,11 +102,13 @@ export class KeyboardInputManager {
       lightKick: this.hasAny(lightKickCodes),
       heavyKick: this.hasAny(heavyKickCodes),
       special: this.hasAny(specialCodes),
+      throw: this.hasAny(throwCodes),
       jumpPressed: this.pressedAny(upCodes),
       punchPressed: this.pressedAny(punchCodes),
       lightKickPressed: this.pressedAny(lightKickCodes),
       heavyKickPressed: this.pressedAny(heavyKickCodes),
       specialPressed: this.pressedAny(specialCodes),
+      throwPressed: this.pressedAny(throwCodes),
     };
   }
 
@@ -117,6 +122,7 @@ export class KeyboardInputManager {
     const heavyKickCodes = ['Numpad3', 'KeyL'];
     const blockCodes = ['ShiftRight', 'KeyM', 'Numpad0'];
     const specialCodes = ['KeyU', 'Numpad4', 'Slash'];
+    const throwCodes = ['KeyP', 'Numpad5'];
     const runCodes = ['KeyI'];
 
     return {
@@ -130,11 +136,13 @@ export class KeyboardInputManager {
       lightKick: this.hasAny(lightKickCodes),
       heavyKick: this.hasAny(heavyKickCodes),
       special: this.hasAny(specialCodes),
+      throw: this.hasAny(throwCodes),
       jumpPressed: this.pressedAny(upCodes),
       punchPressed: this.pressedAny(punchCodes),
       lightKickPressed: this.pressedAny(lightKickCodes),
       heavyKickPressed: this.pressedAny(heavyKickCodes),
       specialPressed: this.pressedAny(specialCodes),
+      throwPressed: this.pressedAny(throwCodes),
     };
   }
 
@@ -161,7 +169,7 @@ export class VirtualTouchInputStore {
 
   public setAction(
     player: 1 | 2,
-    action: 'punch' | 'lightKick' | 'heavyKick' | 'block' | 'special',
+    action: 'punch' | 'lightKick' | 'heavyKick' | 'block' | 'special' | 'throw',
     active: boolean,
   ): void {
     const target = player === 1 ? this.p1 : this.p2;
@@ -174,6 +182,7 @@ export class VirtualTouchInputStore {
       if (action === 'lightKick') target.lightKickPressed = true;
       if (action === 'heavyKick') target.heavyKickPressed = true;
       if (action === 'special') target.specialPressed = true;
+      if (action === 'throw') target.throwPressed = true;
     }
     target[action] = active;
   }
@@ -191,6 +200,7 @@ export class VirtualTouchInputStore {
     t.lightKickPressed = false;
     t.heavyKickPressed = false;
     t.specialPressed = false;
+    t.throwPressed = false;
     return snap;
   }
 }
@@ -207,11 +217,13 @@ export function mergeInputs(a: InputFrame, b: InputFrame): InputFrame {
     lightKick: a.lightKick || b.lightKick,
     heavyKick: a.heavyKick || b.heavyKick,
     special: a.special || b.special,
+    throw: a.throw || b.throw,
     jumpPressed: a.jumpPressed || b.jumpPressed,
     punchPressed: a.punchPressed || b.punchPressed,
     lightKickPressed: a.lightKickPressed || b.lightKickPressed,
     heavyKickPressed: a.heavyKickPressed || b.heavyKickPressed,
     specialPressed: a.specialPressed || b.specialPressed,
+    throwPressed: a.throwPressed || b.throwPressed,
   };
 }
 

@@ -10,7 +10,7 @@ export class FightingAIController {
   private jumpCooldown = 0;
   private specialCooldown = 0;
   private attackCooldown = 0;
-  private pendingAttack: 'punch' | 'lightKick' | 'heavyKick' | 'special' | null = null;
+  private pendingAttack: 'punch' | 'lightKick' | 'heavyKick' | 'special' | 'throw' | null = null;
   private comboStep = 0;
 
   constructor(difficulty: Difficulty = 'normal') {
@@ -166,16 +166,23 @@ export class FightingAIController {
         if (this.attackCooldown <= 0 && Math.random() < diffParams.attackChance) {
           const attackRoll = Math.random();
           if (
+            opponent.state === 'block' &&
+            dist < 118 &&
+            Math.random() < (this.difficulty === 'hard' ? 0.42 : this.difficulty === 'normal' ? 0.24 : 0.1)
+          ) {
+            this.pendingAttack = 'throw';
+            this.comboStep = 0;
+          } else if (
             self.energy >= self.config.specialCost &&
             this.specialCooldown <= 0 &&
             attackRoll < diffParams.specialChance
           ) {
             this.pendingAttack = 'special';
             this.specialCooldown = 2.5;
-          } else if (attackRoll < 0.48) {
+          } else if (attackRoll < 0.46) {
             this.pendingAttack = 'punch';
             this.comboStep = this.difficulty === 'hard' ? 2 : 1;
-          } else if (attackRoll < 0.76) {
+          } else if (attackRoll < 0.74) {
             this.pendingAttack = 'lightKick';
             this.comboStep = 1;
           } else {
@@ -224,6 +231,9 @@ export class FightingAIController {
       } else if (this.pendingAttack === 'special') {
         input.specialPressed = true;
         input.special = true;
+      } else if (this.pendingAttack === 'throw') {
+        input.throwPressed = true;
+        input.throw = true;
       }
       this.pendingAttack = null;
     }

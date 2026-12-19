@@ -130,6 +130,79 @@ describe('Combat State Machine & Physics', () => {
     expect(evt.blocked).toBe(false);
     expect(p2.state).toBe('knockdown');
   });
+
+  it('throws break guard, whiff on airborne foes, and clash symmetrically', () => {
+    const p1 = createFighterEntity(1, getFighterById('viktor'), 400, 618, 1);
+    const p2 = createFighterEntity(2, getFighterById('kairo'), 468, 618, -1);
+
+    const blockInput = createEmptyInput();
+    blockInput.block = true;
+    p2.state = 'block';
+
+    // Throw triggers from dedicated throw input and breaks explicit guard
+    const throwInput = createEmptyInput();
+    throwInput.throwPressed = true;
+    throwInput.throw = true;
+    stepFighterState(p1, throwInput, p2.x, 0.016, true);
+    expect(p1.state).toBe('throw');
+
+    const thrown = applyHitToDefender(p1, p2, blockInput, 'throw', 450, 520);
+    expect(thrown.blocked).toBe(false);
+    expect(p2.state).toBe('knockdown');
+
+    // Throw whiffs against airborne opponents
+    const a1 = createFighterEntity(1, getFighterById('kairo'), 400, 618, 1);
+    const a2 = createFighterEntity(2, getFighterById('maya'), 468, 520, -1);
+    a2.grounded = false;
+    a1.state = 'throw';
+    a1.activeAttack = 'throw';
+    a1.stateTimer = ATTACK_FRAME_DATA.throw.startup + 0.02;
+    expect(resolveMeleeExchange(a1, a2, createEmptyInput(), createEmptyInput())).toHaveLength(0);
+
+    // Simultaneous throws trigger a symmetric clash
+    const c1 = createFighterEntity(1, getFighterById('kairo'), 400, 618, 1);
+    const c2 = createFighterEntity(2, getFighterById('ryuzen'), 468, 618, -1);
+    c1.state = 'throw';
+    c1.activeAttack = 'throw';
+    c1.stateTimer = ATTACK_FRAME_DATA.throw.startup + 0.02;
+    c2.state = 'throw';
+    c2.activeAttack = 'throw';
+    c2.stateTimer = ATTACK_FRAME_DATA.throw.startup + 0.02;
+    const clashEvents = resolveMeleeExchange(c1, c2, createEmptyInput(), createEmptyInput());
+    expect(clashEvents).toHaveLength(1);
+    expect(clashEvents[0].clashed).toBe(true);
+    expect(clashEvents[0].damage).toBe(0);
+    expect(c1.state).toBe('idle');
+    expect(c2.state).toBe('idle');
+  });
+
+  it('triggers forward dash and invulnerable backdash with afterimages on double-tap', () => {
+    const p1 = createFighterEntity(1, getFighterById('akira'), 400, 618, 1);
+    const empty = createEmptyInput();
+    const rightTap = createEmptyInput();
+    rightTap.right = true;
+
+    // First tap -> release -> second tap within DOUBLE_TAP_WINDOW
+    stepFighterState(p1, rightTap, 800, 0.016, true);
+    stepFighterState(p1, empty, 800, 0.05, true);
+    stepFighterState(p1, rightTap, 800, 0.016, true);
+    expect(p1.state).toBe('dash_forward');
+    expect(p1.vx).toBeGreaterThan(p1.config.runSpeed);
+
+    // Next step spawns an afterimage silhouette
+    stepFighterState(p1, empty, 800, 0.016, true);
+    expect(p1.afterimages.length).toBeGreaterThan(0);
+
+    // Backdash grants brief invulnerability
+    const p2 = createFighterEntity(1, getFighterById('shadow'), 500, 618, 1);
+    const leftTap = createEmptyInput();
+    leftTap.left = true;
+    stepFighterState(p2, leftTap, 800, 0.016, true);
+    stepFighterState(p2, empty, 800, 0.05, true);
+    stepFighterState(p2, leftTap, 800, 0.016, true);
+    expect(p2.state).toBe('dash_back');
+    expect(p2.invulnerableTimer).toBeGreaterThan(0);
+  });
 });
 
 describe('AI Opponent & Save Sanitization', () => {
@@ -164,5 +237,15 @@ describe('AI Opponent & Save Sanitization', () => {
     expect(clamped.settings.musicVolume).toBe(1);
     expect(clamped.settings.sfxVolume).toBe(0);
     expect(clamped.settings.roundsToWin).toBe(2);
+  });
+
+  it('defines distinct mirror-match alternate palettes for all 8 fighters', async () => {
+    const { FIGHTER_ROSTER, getFighterPalette } = await import('../../src/data/characters/roster');
+    expect(FIGHTER_ROSTER).toHaveLength(8);
+    for (const fighter of FIGHTER_ROSTER) {
+      const def = getFighterPalette(fighter.id, false);
+      const alt = getFighterPalette(fighter.id, true);
+      expect(alt.primary).not.toBe(def.primary);
+    }
   });
 });

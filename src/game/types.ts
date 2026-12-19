@@ -33,6 +33,8 @@ export type FighterPoseState =
   | 'walk_forward'
   | 'walk_back'
   | 'run'
+  | 'dash_forward'
+  | 'dash_back'
   | 'jump'
   | 'crouch'
   | 'punch'
@@ -40,6 +42,7 @@ export type FighterPoseState =
   | 'heavy_kick'
   | 'uppercut'
   | 'sweep'
+  | 'throw'
   | 'block'
   | 'hitstun'
   | 'knockdown'
@@ -53,6 +56,7 @@ export type AttackKind =
   | 'heavy_kick'
   | 'uppercut'
   | 'sweep'
+  | 'throw'
   | 'special';
 
 export type SpecialKind =
@@ -137,12 +141,14 @@ export interface InputFrame {
   lightKick: boolean;
   heavyKick: boolean;
   special: boolean;
+  throw: boolean;
   // Edge-triggered actions
   jumpPressed: boolean;
   punchPressed: boolean;
   lightKickPressed: boolean;
   heavyKickPressed: boolean;
   specialPressed: boolean;
+  throwPressed: boolean;
 }
 
 export interface FighterSnapshot {
@@ -159,6 +165,7 @@ export interface FighterSnapshot {
   comboDamage: number;
   state: FighterPoseState;
   isBlocking: boolean;
+  useAltPalette?: boolean;
 }
 
 export interface TrainingStats {

@@ -1,4 +1,4 @@
-import type { FighterConfig, FighterId } from '../../game/types';
+import type { FighterConfig, FighterId, FighterPalette } from '../../game/types';
 
 export const FIGHTER_ROSTER: FighterConfig[] = [
   {
@@ -315,8 +315,120 @@ export const FIGHTER_MAP: Record<FighterId, FighterConfig> = FIGHTER_ROSTER.redu
   {} as Record<FighterId, FighterConfig>,
 );
 
+export const FIGHTER_ALT_PALETTES: Record<FighterId, FighterPalette> = {
+  // Kairo Alt: Midnight Sapphire & Gold Gi
+  kairo: {
+    skin: '#e8b68c',
+    skinShadow: '#be835a',
+    hair: '#1e293b',
+    primary: '#1e3a8a',
+    primaryDark: '#172554',
+    secondary: '#f59e0b',
+    accent: '#fde047',
+    boots: '#0f172a',
+    aura: '#fbbf24',
+    outline: '#0d1018',
+  },
+  // Bruno Alt: Crimson Foundry Enforcer
+  bruno: {
+    skin: '#c98e62',
+    skinShadow: '#935c36',
+    hair: '#1c1917',
+    primary: '#7f1d1d',
+    primaryDark: '#450a0a',
+    secondary: '#94a3b8',
+    accent: '#38bdf8',
+    boots: '#18181b',
+    aura: '#fb7185',
+    outline: '#120d0e',
+  },
+  // Akira Alt: Crimson Dawn Ninja
+  akira: {
+    skin: '#f0c6a2',
+    skinShadow: '#c7936c',
+    hair: '#3b0764',
+    primary: '#9f1239',
+    primaryDark: '#4c0519',
+    secondary: '#18181b',
+    accent: '#fbbf24',
+    boots: '#09090b',
+    aura: '#fb7185',
+    outline: '#0d090f',
+  },
+  // Viktor Alt: Emerald Steel Champion
+  viktor: {
+    skin: '#e7be9c',
+    skinShadow: '#b98661',
+    hair: '#1c1917',
+    primary: '#065f46',
+    primaryDark: '#064e3b',
+    secondary: '#0f172a',
+    accent: '#2dd4bf',
+    boots: '#022c22',
+    aura: '#34d399',
+    outline: '#0b1311',
+  },
+  // Maya Alt: Royal Violet Striker
+  maya: {
+    skin: '#d99e73',
+    skinShadow: '#a66d44',
+    hair: '#1e1b4b',
+    primary: '#6d28d9',
+    primaryDark: '#4c1d95',
+    secondary: '#facc15',
+    accent: '#f472b6',
+    boots: '#f8fafc',
+    aura: '#e879f9',
+    outline: '#130e1c',
+  },
+  // Ryuzen Alt: Ivory Crane Samurai
+  ryuzen: {
+    skin: '#ecc29c',
+    skinShadow: '#bc8c65',
+    hair: '#334155',
+    primary: '#cbd5e1',
+    primaryDark: '#94a3b8',
+    secondary: '#991b1b',
+    accent: '#f59e0b',
+    boots: '#1c1917',
+    aura: '#fcd34d',
+    outline: '#141117',
+  },
+  // Blaze Alt: Cobalt Frost Brawler
+  blaze: {
+    skin: '#d39366',
+    skinShadow: '#9e6238',
+    hair: '#0284c7',
+    primary: '#0f172a',
+    primaryDark: '#020617',
+    secondary: '#0ea5e9',
+    accent: '#a5f3fc',
+    boots: '#0369a1',
+    aura: '#38bdf8',
+    outline: '#090d14',
+  },
+  // Shadow Alt: Silver Eclipse Wraith
+  shadow: {
+    skin: '#cbd5e1',
+    skinShadow: '#94a3b8',
+    hair: '#0f172a',
+    primary: '#334155',
+    primaryDark: '#0f172a',
+    secondary: '#e2e8f0',
+    accent: '#22d3ee',
+    boots: '#020617',
+    aura: '#22d3ee',
+    outline: '#090d14',
+  },
+};
+
 export function getFighterById(id: FighterId): FighterConfig {
   return FIGHTER_MAP[id] ?? FIGHTER_ROSTER[0];
+}
+
+export function getFighterPalette(id: FighterId, useAlt = false): FighterPalette {
+  const f = getFighterById(id);
+  return useAlt ? FIGHTER_ALT_PALETTES[f.id] : f.palette;
 }
 
 export const ARCADE_BOSS_ID: FighterId = 'shadow';

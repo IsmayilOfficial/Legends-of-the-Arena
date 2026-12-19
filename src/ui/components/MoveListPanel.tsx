@@ -49,6 +49,13 @@ export function MoveListPanel({ fighterId, onClose }: MoveListPanelProps) {
       note: 'Long-range low trip · ducks highs & knocks opponent down',
     },
     {
+      name: 'Throw / Grab',
+      input: 'O / V  (or P + K)',
+      touch: 'GRB',
+      data: ATTACK_FRAME_DATA.throw,
+      note: 'Unblockable close-range toss · whiffs on airborne foes · double-throw clashes',
+    },
+    {
       name: fighter.specialName,
       input: 'U / E / Enter',
       touch: 'SP',
@@ -116,10 +123,13 @@ export function MoveListPanel({ fighterId, onClose }: MoveListPanelProps) {
 
         <div className="mt-4 border-t border-stone-800 pt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-400">
           <span>
-            <strong className="text-stone-200">Combo Chain:</strong> Punch → Light Kick → Uppercut / Sweep / Heavy Kick → Special
+            <strong className="text-stone-200">Dash:</strong> Double-tap ← ← / → → (Backdash has brief invulnerability)
           </span>
           <span>
-            <strong className="text-stone-200">Guard:</strong> Hold Back or Shift (crouch to block lows)
+            <strong className="text-stone-200">Combo:</strong> P → K → Uppercut / Sweep / HK → Special
+          </span>
+          <span>
+            <strong className="text-stone-200">Guard:</strong> Hold Back or Shift (Throws break guard)
           </span>
         </div>
       </div>

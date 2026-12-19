@@ -46,10 +46,10 @@
 
 | Section | What You See | System Demonstrated |
 | :--- | :--- | :--- |
-| **1. Title & Mode Launch** | Full-viewport canyon backdrop, inline SVG logo lockup, `PLAY NOW` / mode buttons, audio toggle | Game Shell state machine (`src/App.tsx`, `MainMenuScreen.tsx`) |
-| **2. Live Arcade Combat (Waterfall Forest)** | `ROUND 1 → FIGHT!` transition, Kairo vs. Bruno movement, jump arcs, dynamic ground shadows, animated waterfall spray | `BattleScene.ts`, `stateMachine.ts`, `stageDecorator.ts` |
-| **3. Training Mode & Hitboxes (Ancient Temple)** | Real-time green hurtboxes, `SP READY` energy meter, floating embers, dummy behavior selector (`STAND` / `CROUCH` / `BLOCK` / `ATTACK`) | `hitbox.ts`, `combatResolver.ts`, `BattleHud.tsx` |
-| **4. Settings & Pause** | Independent Music/SFX volume sliders, AI difficulty, Best-of-1/3/5 rounds, CRT scanlines, hitbox debug toggle, mobile touch controls | `SettingsScreen.tsx`, `saveSystem.ts`, `audioEngine.ts` |
+| **1. Mirror Match & Alternate Palettes** | Kairo default (white/crimson) vs. Kairo `ALT` (midnight sapphire/gold) in Training Mode | `FIGHTER_ALT_PALETTES`, `FighterPortrait.tsx`, `FighterRenderer` |
+| **2. Live Combat — Guard-Break Throw** | Approaching blocking Kairo `ALT`, executing an unblockable `THROW! -16` right through guard with hit-flash & trailing HP bar | `combatResolver.ts`, `stateMachine.ts`, `effectsManager.ts` |
+| **3. Sweep, Uppercut & Special Attacks** | Crouching Sweep (`S + L`), Anti-Air Uppercut (`S + J`), Tidebreaker Palm energy wave (`U`), and dash afterimages | `hitbox.ts`, `projectileSystem.ts`, `BattleHud.tsx` |
+| **4. Unique Stage Music & Mobile Touch** | Distinct procedural melody per stage, `GRB` grab button for touch devices, and in-game Move List panel | `audioEngine.ts`, `VirtualControls.tsx`, `MoveListPanel.tsx` |
 
 > *Note on headless recording speed:* The captured GIF/MP4 walkthrough was recorded in headless Chromium under software WebGL (SwiftShader) and sped up slightly with `ffmpeg` to reflect normal 60 FPS arcade pacing.
 
@@ -57,13 +57,13 @@
 
 ## Screenshots
 
-| Main Menu | Character Select (8 Fighters) |
+| Main Menu | Character Select (Mirror Match ALT Palette) |
 | :---: | :---: |
-| <img src="docs/media/01_main_menu.png" alt="Main Menu" width="100%" /> | <img src="docs/media/02_character_select.png" alt="Character Select Screen" width="100%" /> |
-| **Stage Select (5 Arenas)** | **Live Battle — Waterfall Forest** |
-| <img src="docs/media/03_stage_select.png" alt="Stage Select Screen" width="100%" /> | <img src="docs/media/04_battle_waterfall.png" alt="Live combat in Waterfall Forest" width="100%" /> |
-| **Training Mode — Ancient Temple (Ryuzen)** | **In-Game Move List Panel** |
-| <img src="docs/media/07_training_hitboxes.png" alt="Ryuzen training in Ancient Temple" width="100%" /> | <img src="docs/media/08_move_list.png" alt="In-game fighter move list panel" width="100%" /> |
+| <img src="docs/media/01_main_menu.png" alt="Main Menu" width="100%" /> | <img src="docs/media/02_character_select.png" alt="Character Select Screen with Kairo ALT palette preview" width="100%" /> |
+| **Stage Select (5 Arenas)** | **Guard-Break Throw — Kairo vs. Kairo ALT** |
+| <img src="docs/media/03_stage_select.png" alt="Stage Select Screen" width="100%" /> | <img src="docs/media/04_battle_waterfall.png" alt="Kairo throwing blocking Kairo ALT in Waterfall Forest" width="100%" /> |
+| **Training Mode — Ancient Temple (Ryuzen)** | **In-Game Move List Panel (Updated)** |
+| <img src="docs/media/07_training_hitboxes.png" alt="Ryuzen training in Ancient Temple" width="100%" /> | <img src="docs/media/08_move_list.png" alt="In-game fighter move list panel with Throw and Dash" width="100%" /> |
 | **Settings & Mobile Controls** | |
 | <img src="docs/media/06_settings.png" alt="Settings screen" width="100%" /> | |
 
@@ -73,13 +73,13 @@
 
 Every arena pairs a hand-painted 16:9 fighting background with a live Phaser atmospheric animation layer (`src/game/stages/stageDecorator.ts`) and its own procedural synth soundtrack tempo and musical root.
 
-| Preview | Stage | Ground Y | Tempo / Root | Live Atmospheric FX |
+| Preview | Stage | Ground Y | Tempo / Key / Style | Live Atmospheric FX |
 | :---: | :--- | :---: | :---: | :--- |
-| <img src="src/assets/images/stage_waterfall_forest_1797699660603.jpg" width="180" alt="Waterfall Forest" /> | **Waterfall Forest** — *Wooden Bridge* | `618` | `126 BPM` · `D3` | Cascading water streaks & shimmering river mist |
-| <img src="src/assets/images/stage_ancient_temple_1797699659767.jpg" width="180" alt="Ancient Temple" /> | **Ancient Temple** — *Courtyard of Embers* | `622` | `118 BPM` · `C3` | Flickering brazier glow & rising ember particles |
-| <img src="src/assets/images/stage_city_rooftop_1797699659700.jpg" width="180" alt="City Rooftop" /> | **City Rooftop** — *Midnight Overlook* | `618` | `136 BPM` · `E3` | Drifting twinkling skyline light motes |
-| <img src="src/assets/images/stage_mountain_dojo_1797699661075.jpg" width="180" alt="Mountain Dojo" /> | **Mountain Dojo** — *Blossom Veranda* | `622` | `112 BPM` · `G3` | Wind-blown swaying pink cherry blossom petals |
-| <img src="src/assets/images/stage_underground_arena_1797699661649.jpg" width="180" alt="Underground Arena" /> | **Underground Arena** — *Iron Pit* | `620` | `140 BPM` · `A2` | Pulsing overhead spotlight shaft & floating dust |
+| <img src="src/assets/images/stage_waterfall_forest_1797699660603.jpg" width="180" alt="Waterfall Forest" /> | **Waterfall Forest** — *Wooden Bridge* | `618` | `126 BPM` · `D3` Pentatonic | Cascading water streaks & shimmering river mist |
+| <img src="src/assets/images/stage_ancient_temple_1797699659767.jpg" width="180" alt="Ancient Temple" /> | **Ancient Temple** — *Courtyard of Embers* | `622` | `118 BPM` · `C3` Phrygian Taiko | Flickering brazier glow & rising ember particles |
+| <img src="src/assets/images/stage_city_rooftop_1797699659700.jpg" width="180" alt="City Rooftop" /> | **City Rooftop** — *Midnight Overlook* | `618` | `136 BPM` · `E3` Synth-Rock | Drifting twinkling skyline light motes |
+| <img src="src/assets/images/stage_mountain_dojo_1797699661075.jpg" width="180" alt="Mountain Dojo" /> | **Mountain Dojo** — *Blossom Veranda* | `622` | `112 BPM` · `G3` Shamisen Riff | Wind-blown swaying pink cherry blossom petals |
+| <img src="src/assets/images/stage_underground_arena_1797699661649.jpg" width="180" alt="Underground Arena" /> | **Underground Arena** — *Iron Pit* | `620` | `140 BPM` · `A2` Industrial | Pulsing overhead spotlight shaft & floating dust |
 
 ---
 
@@ -188,12 +188,13 @@ const isActive =
 if (!isActive) return null;
 ```
 
-### 2. Combat State Machine, Input Buffering & Combo Cancels
-In `src/game/combat/stateMachine.ts`, fighters transition strictly between compatible states (`idle`, `walk_forward`, `walk_back`, `run`, `jump`, `crouch`, `block`, `punch`, `light_kick`, `heavy_kick`, `special`, `hitstun`, `knockdown`, `victory`, `defeat`).
+### 2. Combat State Machine, Input Buffering, Dashes & Throws
+In `src/game/combat/stateMachine.ts`, fighters transition strictly between compatible states (`idle`, `walk_forward`, `walk_back`, `run`, `dash_forward`, `dash_back`, `jump`, `crouch`, `block`, `punch`, `light_kick`, `heavy_kick`, `uppercut`, `sweep`, `throw`, `special`, `hitstun`, `knockdown`, `victory`, `defeat`).
 
 - **Input Buffering (`0.14s`)**: Pressing an attack slightly before recovery ends queues `bufferedAttack`, making chains feel responsive.
-- **Normal-to-Normal Cancels**: Once a `punch` connects (`attackHasHit === true`), it can cancel cleanly into `light_kick` or `heavy_kick`; `light_kick` cancels into `heavy_kick`.
-- **Normal-to-Special Cancels**: Any landed normal can cancel straight into a fighter's signature **Special Attack** when energy ≥ `specialCost`.
+- **Double-Tap Forward Dash & Backdash**: Tapping left/right twice within `0.24s` launches a high-speed dash that spawns tinted **afterimage silhouettes**. Backdashes grant `0.13s` of invulnerability to dodge sweeps, throws, and projectiles; dashes cancel into attacks or jumps after `0.05s`.
+- **Throws & Grabs (`O` / `V` or `P + K`)**: Close-range unblockable toss (`16 dmg`, high knockback) that breaks both standing and explicit guard. Throws whiff cleanly against airborne foes and trigger a symmetric `CLASH!` break when both fighters grab simultaneously.
+- **Normal-to-Normal & Special Cancels**: `punch` cancels into `light_kick`, `heavy_kick`, `uppercut`, or `sweep`; `light_kick` cancels into `heavy_kick`, `uppercut`, or `sweep`. Any landed normal cancels straight into a fighter's signature **Special Attack** when energy ≥ `specialCost`.
 - **Delta Clamping**: `BattleScene.update()` clamps `dt = Math.min(rawDeltaMs / 1000, 0.05)` so switching browser tabs never teleports fighters through the floor or arena walls.
 
 ### 3. Damage Scaling, Chip Damage & Guarding
@@ -208,11 +209,12 @@ return Math.max(2, Math.round(baseDamage * powerMult * defenseMult * scaling));
 ```
 
 - Holding **Back** or pressing the explicit **Block** button activates guard against attacks.
-- **Low kicks** bypass standing back-block unless crouching or holding the dedicated Block button.
+- **Low kicks & Crouching Sweeps** bypass standing back-block unless crouching or holding the dedicated Block button.
+- **Throws** break all guards (standing, crouching, and explicit Block) — counter them by jumping, backdashing, or clashing.
 - Blocked attacks deal minimal **chip damage** (never killing the defender — HP clamps at `1`), push the defender back, grant energy to both fighters, and trigger a blue shield spark.
 
 ### 4. AI Opponent Architecture
-`FightingAIController` (`src/game/ai/aiController.ts`) never cheats — it receives fighter coordinates, distance, and state flags and emits the **exact same `InputFrame`** a human player sends:
+`FightingAIController` (`src/game/ai/aiController.ts`) never cheats — it receives fighter coordinates, distance, and state flags and emits the **exact same `InputFrame`** a human player sends, including occasional **throw attempts** against blocking opponents on Normal and Hard:
 
 | Difficulty | Reaction Window | Block Chance | Attack Chance | Combo Follow-Up | Special Usage |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -225,15 +227,15 @@ In **Training Mode**, the dummy bypasses decision logic to obey the selected pra
 ### 5. Object Pooling for 60 FPS Performance
 Both **special attack projectiles** (`ProjectileSystem`, pool size 14) and **combat particles** (`EffectsManager`, pool size 150) pre-allocate fixed arrays of slots and toggle `active = true/false` instead of allocating/garbage-collecting objects every punch or explosion.
 
-### 6. Procedural Cel-Shaded Fighter Renderer
-Instead of relying on mismatched placeholder sprites, `FighterRenderer` (`src/game/characters/fighterRenderer.ts`) draws articulated 2D martial-arts skeletons using dark ink outlines, cel-shaded torsos, animated sashes/headbands/scarves, distinct hairstyles (spiky, buzz, ponytail, mohawk, topknot, flame sweep, hood), weapons (katana, gauntlets, kunai), squash-and-stretch impact physics, hit flashes, strike smear arcs, and jump-scaled ground contact shadows.
+### 6. Procedural Cel-Shaded Fighter Renderer & Mirror-Match Palettes
+Instead of relying on mismatched placeholder sprites, `FighterRenderer` (`src/game/characters/fighterRenderer.ts`) draws articulated 2D martial-arts rigs using sculpted tapered limbs, cel shadows, specular rim highlights, dark ink outlines, animated dual-segment sashes/headbands/scarves, distinct hairstyles, armor pauldrons, weapons (katana, gauntlets, kunai), squash-and-stretch impact physics, hit flashes, dash/special afterimages, strike smear arcs, and jump-scaled contact shadows.
 
-Every portrait in `FighterPortrait.tsx` pulls directly from the exact same `FighterConfig.palette` and `visual` spec so roster portraits match in-game fighters 1:1.
+Every fighter also has a dedicated high-contrast alternate colorway (`FIGHTER_ALT_PALETTES` in `src/data/characters/roster.ts`) applied automatically whenever both players select the same character — reflected identically in `CharacterSelectScreen`, `BattleHud`, `FighterPortrait.tsx`, and the in-game Phaser rig.
 
 ### 7. Web Audio Retro Synthesizer
 `ArcadeAudioEngine` (`src/game/audio/audioEngine.ts`) uses pure Web Audio API oscillators (`sawtooth`, `square`, `triangle`, `sine`) and low-pass filtered white noise buffers to produce:
-- Stage-specific bassline + lead arpeggio music loops synced to each stage's `musicTempoBpm` and `musicRootHz`.
-- Punch/kick impact thumps, metallic block clangs, jump sweeps, special charge roars, K.O. bass drops, and victory/defeat fanfares.
+- **5 unique stage compositions** (`STAGE_TRACKS`) with distinct basslines, lead melodies, harmony pads, waveforms, and kick/snare rhythms per arena.
+- Dedicated SFX for dashes, throws/slams, punches/kicks, metallic block clangs, jump sweeps, special charge roars, K.O. bass drops, and victory/defeat fanfares.
 - Separate `musicGain` and `sfxGain` nodes with automatic unlock on first user gesture for mobile browser audio policies.
 
 ### 8. Versioned Save System
@@ -262,12 +264,14 @@ Every portrait in `FighterPortrait.tsx` pulls directly from the exact same `Figh
 | Action | Solo Mode Keys | Versus 2P Keys | Mobile Touch |
 | :--- | :--- | :--- | :--- |
 | Move / Jump / Crouch | `W A S D` or `Arrow Keys` | `W A S D` | Left Virtual Joystick |
+| Forward Dash / Backdash | Double-tap `A A` / `D D` | Double-tap `A A` / `D D` | Double-tap Joystick |
 | Run | Hold `Q` + Forward | Hold `Q` + Forward | — |
 | Punch | `J` / `F` / `Z` | `F` / `G` | `P` Button |
 | Light Kick | `K` / `G` / `X` | `H` | `K` Button |
 | Heavy Kick | `L` / `H` / `C` | `T` | `HK` Button |
 | Anti-Air Uppercut | `S + J` *(Down + Punch)* | `S + F` | `↓ + P` |
 | Crouching Sweep | `S + L` *(Down + Heavy Kick)* | `S + T` | `↓ + HK` |
+| Throw / Grab *(breaks guard)* | `O` / `V` *(or `P + K`)* | `V` *(or `F + H`)* | `GRB` Button |
 | Block | `Shift` / `I` / `Space` | `Shift` / `R` | `BLK` Button |
 | Special Attack | `U` / `E` / `Enter` | `E` / `Y` | `SP` Button (glows when ready) |
 | Pause | `Esc` | `Esc` | Top-right Pause icon |
@@ -276,7 +280,9 @@ Every portrait in `FighterPortrait.tsx` pulls directly from the exact same `Figh
 | Action | Keys |
 | :--- | :--- |
 | Move / Jump / Crouch | `Arrow Keys` |
+| Forward Dash / Backdash | Double-tap `← ←` / `→ →` |
 | Punch / Light Kick / Heavy Kick | `J` / `K` / `L` (or `Numpad 1 / 2 / 3`) |
+| Throw / Grab *(breaks guard)* | `P` / `Numpad 5` *(or `J + K`)* |
 | Block | `Right Shift` / `M` / `Numpad 0` |
 | Special Attack | `U` / `Numpad 4` / `/` |
 

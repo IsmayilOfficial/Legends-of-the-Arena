@@ -42,7 +42,7 @@ export function VirtualControls({
   };
 
   const bindActionButton = (
-    action: 'punch' | 'lightKick' | 'heavyKick' | 'block' | 'special',
+    action: 'punch' | 'lightKick' | 'heavyKick' | 'block' | 'special' | 'throw',
   ) => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
@@ -153,7 +153,18 @@ export function VirtualControls({
           SP
         </button>
 
-        <div />
+        <button
+          type="button"
+          {...bindActionButton('throw')}
+          className={`flex h-14 w-14 items-center justify-center rounded-full border-2 font-display text-xs font-extrabold tracking-wider transition-transform ${
+            pressedActions.throw
+              ? 'scale-92 border-purple-200 bg-purple-500 text-white'
+              : 'border-purple-300/75 bg-stone-950/65 text-purple-200'
+          }`}
+          style={{ touchAction: 'none' }}
+        >
+          GRB
+        </button>
         <button
           type="button"
           {...bindActionButton('punch')}

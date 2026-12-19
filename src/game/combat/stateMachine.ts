@@ -2,11 +2,26 @@ import {
   ARENA_LEFT,
   ARENA_RIGHT,
   ATTACK_FRAME_DATA,
+  BACKDASH_INVULN_DURATION,
+  DASH_BACK_DURATION,
+  DASH_FORWARD_DURATION,
+  DOUBLE_TAP_WINDOW,
   GRAVITY,
   INPUT_BUFFER_WINDOW,
   MAX_ENERGY,
 } from '../config/constants';
 import type { AttackKind, FighterConfig, FighterPoseState, InputFrame } from '../types';
+
+export interface AfterimageGhost {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  state: FighterPoseState;
+  stateTimer: number;
+  activeAttack: AttackKind | null;
+  age: number;
+  maxAge: number;
+}
 
 export interface FighterEntity {
   player: 1 | 2;
@@ -46,6 +61,15 @@ export interface FighterEntity {
   bufferedAttack: AttackKind | null;
   bufferedTimer: number;
   jumpBufferTimer: number;
+
+  // Dash, double-tap, afterimage & mirror-match palette state
+  lastTapDir: -1 | 0 | 1;
+  lastTapTimer: number;
+  prevLeftHeld: boolean;
+  prevRightHeld: boolean;
+  afterimageTimer: number;
+  afterimages: AfterimageGhost[];
+  useAltPalette: boolean;
 }
 
 export function createFighterEntity(
@@ -88,6 +112,13 @@ export function createFighterEntity(
     bufferedAttack: null,
     bufferedTimer: 0,
     jumpBufferTimer: 0,
+    lastTapDir: 0,
+    lastTapTimer: 0,
+    prevLeftHeld: false,
+    prevRightHeld: false,
+    afterimageTimer: 0,
+    afterimages: [],
+    useAltPalette: false,
   };
 }
 
@@ -122,6 +153,12 @@ export function resetFighterForRound(
   f.bufferedAttack = null;
   f.bufferedTimer = 0;
   f.jumpBufferTimer = 0;
+  f.lastTapDir = 0;
+  f.lastTapTimer = 0;
+  f.prevLeftHeld = false;
+  f.prevRightHeld = false;
+  f.afterimageTimer = 0;
+  f.afterimages = [];
 }
 
 export function isAttackState(state: FighterPoseState): boolean {
@@ -131,6 +168,7 @@ export function isAttackState(state: FighterPoseState): boolean {
     state === 'heavy_kick' ||
     state === 'uppercut' ||
     state === 'sweep' ||
+    state === 'throw' ||
     state === 'special'
   );
 }
@@ -141,6 +179,8 @@ export function canStartAction(state: FighterPoseState): boolean {
     state === 'walk_forward' ||
     state === 'walk_back' ||
     state === 'run' ||
+    state === 'dash_forward' ||
+    state === 'dash_back' ||
     state === 'crouch' ||
     state === 'block'
   );
@@ -174,6 +214,7 @@ export function canCancelNormalCombo(f: FighterEntity, next: AttackKind): boolea
 
 export interface StepFighterCallbacks {
   onJump?: (f: FighterEntity) => void;
+  onDash?: (f: FighterEntity, kind: 'dash_forward' | 'dash_back') => void;
   onAttackStart?: (f: FighterEntity, kind: AttackKind) => void;
   onSpecialTrigger?: (f: FighterEntity) => void;
   onLand?: (f: FighterEntity) => void;
@@ -213,6 +254,66 @@ export function stepFighterState(
     }
   }
 
+  // Age and prune dash/special afterimages
+  for (let i = f.afterimages.length - 1; i >= 0; i--) {
+    f.afterimages[i].age += dt;
+    if (f.afterimages[i].age >= f.afterimages[i].maxAge) {
+      f.afterimages.splice(i, 1);
+    }
+  }
+  if (f.state === 'dash_forward' || f.state === 'dash_back' || f.state === 'special') {
+    f.afterimageTimer -= dt;
+    if (f.afterimageTimer <= 0) {
+      f.afterimageTimer = 0.032;
+      f.afterimages.push({
+        x: f.x,
+        y: f.y,
+        facing: f.facing,
+        state: f.state,
+        stateTimer: f.stateTimer,
+        activeAttack: f.activeAttack,
+        age: 0,
+        maxAge: 0.24,
+      });
+      if (f.afterimages.length > 6) {
+        f.afterimages.shift();
+      }
+    }
+  } else {
+    f.afterimageTimer = 0;
+  }
+
+  // Track double-tap dash timer & fresh directional edges
+  if (f.lastTapTimer > 0) {
+    f.lastTapTimer = Math.max(0, f.lastTapTimer - dt);
+    if (f.lastTapTimer === 0) f.lastTapDir = 0;
+  }
+  const leftJustPressed = input.left && !f.prevLeftHeld;
+  const rightJustPressed = input.right && !f.prevRightHeld;
+  f.prevLeftHeld = input.left;
+  f.prevRightHeld = input.right;
+
+  let doubleTapDir: -1 | 0 | 1 = 0;
+  if (leftJustPressed && !rightJustPressed) {
+    if (f.lastTapDir === -1 && f.lastTapTimer > 0) {
+      doubleTapDir = -1;
+      f.lastTapDir = 0;
+      f.lastTapTimer = 0;
+    } else {
+      f.lastTapDir = -1;
+      f.lastTapTimer = DOUBLE_TAP_WINDOW;
+    }
+  } else if (rightJustPressed && !leftJustPressed) {
+    if (f.lastTapDir === 1 && f.lastTapTimer > 0) {
+      doubleTapDir = 1;
+      f.lastTapDir = 0;
+      f.lastTapTimer = 0;
+    } else {
+      f.lastTapDir = 1;
+      f.lastTapTimer = DOUBLE_TAP_WINDOW;
+    }
+  }
+
   // Update input buffers
   if (f.bufferedTimer > 0) {
     f.bufferedTimer -= dt;
@@ -223,6 +324,12 @@ export function stepFighterState(
   if (combatEnabled) {
     if (input.specialPressed) {
       f.bufferedAttack = 'special';
+      f.bufferedTimer = INPUT_BUFFER_WINDOW;
+    } else if (
+      (input.throwPressed || (input.punchPressed && input.lightKickPressed)) &&
+      f.grounded
+    ) {
+      f.bufferedAttack = 'throw';
       f.bufferedTimer = INPUT_BUFFER_WINDOW;
     } else if (input.heavyKickPressed && input.down && f.grounded) {
       f.bufferedAttack = 'sweep';
@@ -350,16 +457,24 @@ export function stepFighterState(
     return;
   }
 
-  // Check buffered attack launch
+  // Check buffered attack launch (throws only launch while grounded)
   if (f.bufferedAttack) {
     const want = f.bufferedAttack;
+    const canCancelDash =
+      (f.state !== 'dash_forward' && f.state !== 'dash_back') || f.stateTimer >= 0.05;
     if (want === 'special') {
-      if (f.energy >= f.config.specialCost && (canStartAction(f.state) || !f.grounded)) {
+      if (f.energy >= f.config.specialCost && ((canStartAction(f.state) && canCancelDash) || !f.grounded)) {
         startAttack(f, 'special', callbacks);
         applyKinematics(f, dt, callbacks);
         return;
       }
-    } else if (canStartAction(f.state) || (!f.grounded && f.state === 'jump')) {
+    } else if (want === 'throw') {
+      if (f.grounded && canStartAction(f.state) && canCancelDash) {
+        startAttack(f, 'throw', callbacks);
+        applyKinematics(f, dt, callbacks);
+        return;
+      }
+    } else if ((canStartAction(f.state) && canCancelDash) || (!f.grounded && f.state === 'jump')) {
       startAttack(f, want, callbacks);
       applyKinematics(f, dt, callbacks);
       return;
@@ -369,6 +484,53 @@ export function stepFighterState(
   // Air control
   if (!f.grounded) {
     f.state = 'jump';
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Active forward/back dash momentum
+  if (f.state === 'dash_forward' || f.state === 'dash_back') {
+    const dashDuration =
+      f.state === 'dash_forward' ? DASH_FORWARD_DURATION : DASH_BACK_DURATION;
+    if (f.jumpBufferTimer > 0 && f.stateTimer >= 0.05) {
+      f.vy = f.config.jumpVelocity;
+      f.grounded = false;
+      f.state = 'jump';
+      f.stateTimer = 0;
+      f.jumpBufferTimer = 0;
+      f.squashX = 0.86;
+      f.squashY = 1.16;
+      callbacks.onJump?.(f);
+      applyKinematics(f, dt, callbacks);
+      return;
+    }
+    f.vx *= Math.max(0, 1 - dt * 2.4);
+    if (f.stateTimer >= dashDuration) {
+      f.state = 'idle';
+      f.stateTimer = 0;
+      f.vx *= 0.35;
+    }
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Trigger double-tap dash / backdash
+  if (doubleTapDir !== 0 && canStartAction(f.state)) {
+    const kind: 'dash_forward' | 'dash_back' =
+      doubleTapDir === f.facing ? 'dash_forward' : 'dash_back';
+    f.state = kind;
+    f.stateTimer = 0;
+    f.vx =
+      kind === 'dash_forward'
+        ? f.facing * f.config.runSpeed * 1.18
+        : -f.facing * f.config.runSpeed * 0.96;
+    if (kind === 'dash_back') {
+      f.invulnerableTimer = BACKDASH_INVULN_DURATION;
+    }
+    f.squashX = 1.14;
+    f.squashY = 0.88;
+    f.afterimageTimer = 0;
+    callbacks.onDash?.(f, kind);
     applyKinematics(f, dt, callbacks);
     return;
   }
@@ -464,6 +626,7 @@ function startAttack(
     if (kind === 'light_kick') f.vx = f.facing * 105;
     if (kind === 'heavy_kick') f.vx = f.facing * 185;
     if (kind === 'sweep') f.vx = f.facing * 245;
+    if (kind === 'throw') f.vx = f.facing * 155;
     if (kind === 'uppercut') {
       f.vx = f.facing * 145;
       f.vy = -510;

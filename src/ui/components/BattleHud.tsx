@@ -144,6 +144,7 @@ export function BattleHud({
                 fighterId={hud.p2.id}
                 size={52}
                 flip
+                altPalette={Boolean(hud.p2.useAltPalette)}
                 className="sm:h-16 sm:w-16"
               />
             </div>
@@ -153,6 +154,11 @@ export function BattleHud({
                 <div className="flex flex-row-reverse items-baseline gap-2 min-w-0">
                   <span className="font-display text-lg font-extrabold italic tracking-wide text-sky-100 sm:text-2xl truncate">
                     {hud.p2.name}
+                    {hud.p2.useAltPalette && (
+                      <span className="ml-1.5 font-sans text-[10px] font-bold not-italic tracking-widest text-amber-300/90 align-middle">
+                        ALT
+                      </span>
+                    )}
                   </span>
                   <div className="flex items-center gap-1" aria-label={`P2 rounds won: ${hud.p2.roundsWon}`}>
                     {Array.from({ length: hud.roundsToWin }).map((_, idx) => (

@@ -157,6 +157,8 @@ export class BattleScene extends Phaser.Scene {
     this.p1 = createFighterEntity(1, p1Config, 390, groundY, 1);
     this.p2 = createFighterEntity(2, p2Config, 890, groundY, -1);
     this.p1.score = this.launch.carryScore || 0;
+    this.p1.useAltPalette = false;
+    this.p2.useAltPalette = this.launch.p1Id === this.launch.p2Id;
 
     if (this.launch.mode === 'survival' && this.launch.carryP1Hp !== undefined) {
       this.p1.hp = Math.max(1, Math.min(this.p1.config.maxHp, this.launch.carryP1Hp));
@@ -179,10 +181,11 @@ export class BattleScene extends Phaser.Scene {
     const aiDiff = this.getEffectiveDifficulty();
     this.ai = new FightingAIController(aiDiff);
 
-    // 5. Audio
+    // 5. Audio (unique composition per stage)
     arcadeAudio.startStageMusic(
       this.stageConfig.musicTempoBpm,
       this.stageConfig.musicRootHz,
+      this.stageConfig.id,
     );
     arcadeAudio.playRoundStart();
 
@@ -312,12 +315,19 @@ export class BattleScene extends Phaser.Scene {
           arcadeAudio.playJump();
           this.effects.spawnDustPuff(f.x, f.groundY, 6);
         },
+        onDash: (f: FighterEntity, kind: 'dash_forward' | 'dash_back') => {
+          arcadeAudio.playDash(kind === 'dash_back');
+          this.effects.spawnDustPuff(f.x, f.groundY, 8);
+        },
         onLand: (f: FighterEntity) => {
           this.effects.spawnDustPuff(f.x, f.groundY, 8);
         },
         onAttackStart: (f: FighterEntity, kind: string) => {
           if (kind === 'special') {
             arcadeAudio.playSpecial();
+          } else if (kind === 'throw') {
+            arcadeAudio.playSwing(true);
+            this.effects.spawnDustPuff(f.x + f.facing * 18, f.groundY, 6);
           } else if (kind === 'uppercut') {
             arcadeAudio.playSwing(true);
             this.effects.spawnDustPuff(f.x, f.groundY, 9);
@@ -439,10 +449,20 @@ export class BattleScene extends Phaser.Scene {
   private processHitEvent(evt: HitResolutionEvent): void {
     const auraColor = parseInt(evt.attacker.config.palette.aura.replace('#', ''), 16);
 
-    if (evt.blocked) {
+    if (evt.clashed) {
+      arcadeAudio.playBlock();
+      this.effects.spawnHitSparks(evt.hitX, evt.hitY, 0xfef08a, 18, true);
+      this.effects.spawnCallout('CLASH!', evt.hitX, evt.hitY - 34, '#fde047', '30px');
+    } else if (evt.blocked) {
       arcadeAudio.playBlock();
       this.effects.spawnHitSparks(evt.hitX, evt.hitY, 0x7dd3fc, 10, true);
       this.effects.spawnCallout('BLOCK', evt.hitX, evt.hitY - 26, '#bae6fd', '22px');
+    } else if (evt.kind === 'throw') {
+      arcadeAudio.playThrow();
+      this.effects.spawnHitSparks(evt.hitX, evt.hitY, auraColor, 20, false);
+      this.effects.spawnDustPuff(evt.defender.x, evt.defender.groundY, 12);
+      this.effects.screenFlash(0xfde047, 0.16, 0.1);
+      this.effects.spawnCallout(`THROW! -${evt.damage}`, evt.hitX, evt.hitY - 40, '#fde047', '32px');
     } else {
       arcadeAudio.playHit(evt.kind === 'heavy_kick' || evt.kind === 'special' || evt.isKo);
       this.effects.spawnHitSparks(
@@ -647,6 +667,7 @@ export class BattleScene extends Phaser.Scene {
         comboDamage: this.p1.comboDamage,
         state: this.p1.state,
         isBlocking: this.p1.state === 'block',
+        useAltPalette: this.p1.useAltPalette,
       },
       p2: {
         id: this.p2.config.id,
@@ -662,6 +683,7 @@ export class BattleScene extends Phaser.Scene {
         comboDamage: this.p2.comboDamage,
         state: this.p2.state,
         isBlocking: this.p2.state === 'block',
+        useAltPalette: this.p2.useAltPalette,
       },
       training: this.launch.mode === 'training' ? { ...this.trainingStats } : undefined,
     };

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ATTACK_FRAME_DATA } from '../config/constants';
+import { getFighterPalette } from '../../data/characters/roster';
 import type { FighterEntity } from '../combat/stateMachine';
 
 function hexToNum(hex: string): number {
@@ -38,7 +39,7 @@ interface Pose {
   backFoot: Vec2;
   expression: 'focused' | 'shout' | 'hurt' | 'smirk';
   slashArc?: {
-    kind: 'punch' | 'kick' | 'heavy' | 'uppercut' | 'sweep' | 'special' | 'katana';
+    kind: 'punch' | 'kick' | 'heavy' | 'uppercut' | 'sweep' | 'throw' | 'special' | 'katana';
     alpha: number;
   };
   blockShield?: boolean;
@@ -89,6 +90,40 @@ function computePose(f: FighterEntity): Pose {
     pose.frontHand = { x: 40 - s * 24, y: -118 + bob };
     pose.backElbow = { x: -4 + s * 18, y: -108 + bob };
     pose.backHand = { x: 22 + s * 22, y: -124 + bob };
+    return pose;
+  }
+
+  if (f.state === 'dash_forward') {
+    pose.bodyOffsetX = 18;
+    pose.bodyOffsetY = -6;
+    pose.torsoLean = 0.48;
+    pose.backHip = { x: -16, y: -72 };
+    pose.backKnee = { x: -44, y: -40 };
+    pose.backFoot = { x: -64, y: -10 };
+    pose.frontHip = { x: 14, y: -74 };
+    pose.frontKnee = { x: 42, y: -46 };
+    pose.frontFoot = { x: 52, y: -10 };
+    pose.backElbow = { x: -34, y: -118 };
+    pose.backHand = { x: -58, y: -106 };
+    pose.frontElbow = { x: 26, y: -112 };
+    pose.frontHand = { x: 56, y: -122 };
+    pose.specialAura = 0.34;
+    return pose;
+  }
+
+  if (f.state === 'dash_back') {
+    pose.bodyOffsetX = -16;
+    pose.bodyOffsetY = -12;
+    pose.torsoLean = -0.34;
+    pose.backKnee = { x: -36, y: -46 };
+    pose.backFoot = { x: -52, y: -16 };
+    pose.frontKnee = { x: 28, y: -44 };
+    pose.frontFoot = { x: 46, y: -14 };
+    pose.backElbow = { x: -24, y: -120 };
+    pose.backHand = { x: -4, y: -142 };
+    pose.frontElbow = { x: 28, y: -118 };
+    pose.frontHand = { x: 44, y: -138 };
+    pose.specialAura = 0.28;
     return pose;
   }
 
@@ -281,6 +316,35 @@ function computePose(f: FighterEntity): Pose {
     return pose;
   }
 
+  if (f.state === 'throw') {
+    const d = ATTACK_FRAME_DATA.throw;
+    const isHit = st >= d.startup && st < d.startup + d.active;
+    const windup = st < d.startup;
+    const ext = windup
+      ? -0.2
+      : isHit
+        ? 1
+        : Math.max(0, 1 - (st - d.startup - d.active) / d.recovery);
+
+    pose.expression = 'shout';
+    pose.bodyOffsetX = 16 * ext;
+    pose.torsoLean = windup ? -0.18 : 0.34 * ext;
+    pose.backFoot = { x: -46, y: -4 };
+    pose.frontFoot = { x: 46, y: -4 };
+    pose.frontKnee = { x: 38, y: -40 };
+    pose.backShoulder = { x: -12, y: -134 };
+    pose.frontShoulder = { x: 18, y: -134 };
+    pose.backElbow = { x: 14 + 26 * ext, y: -132 - 14 * (1 - ext) };
+    pose.backHand = { x: 36 + 44 * ext, y: -138 - 18 * (1 - ext) };
+    pose.frontElbow = { x: 28 + 30 * ext, y: -126 };
+    pose.frontHand = { x: 46 + 48 * ext, y: -132 };
+    pose.specialAura = isHit ? 0.55 : 0.25;
+    if (isHit) {
+      pose.slashArc = { kind: 'throw', alpha: 0.95 };
+    }
+    return pose;
+  }
+
   if (f.state === 'special') {
     const d = ATTACK_FRAME_DATA.special;
     const isHit = st >= d.startup && st < d.startup + d.active;
@@ -368,11 +432,13 @@ function computePose(f: FighterEntity): Pose {
 
 export class FighterRenderer {
   private graphics: Phaser.GameObjects.Graphics;
+  private afterimageGraphics: Phaser.GameObjects.Graphics;
   private shadowGraphics: Phaser.GameObjects.Graphics;
   private labelText: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, depth = 20) {
     this.shadowGraphics = scene.add.graphics().setDepth(depth - 2);
+    this.afterimageGraphics = scene.add.graphics().setDepth(depth - 1);
     this.graphics = scene.add.graphics().setDepth(depth);
     this.labelText = scene.add
       .text(0, 0, '', {
@@ -389,6 +455,7 @@ export class FighterRenderer {
 
   public destroy(): void {
     this.shadowGraphics.destroy();
+    this.afterimageGraphics.destroy();
     this.graphics.destroy();
     this.labelText.destroy();
   }
@@ -473,11 +540,13 @@ export class FighterRenderer {
 
   public render(f: FighterEntity, shadowAlpha = 0.42, showTag = false): void {
     const g = this.graphics;
+    const ag = this.afterimageGraphics;
     const sg = this.shadowGraphics;
     g.clear();
+    ag.clear();
     sg.clear();
 
-    const p = f.config.palette;
+    const p = getFighterPalette(f.config.id, f.useAltPalette);
     const v = f.config.visual;
     const flash = f.hitFlashTimer > 0.04;
     const outline = f.hitFlashTimer > 0 ? 0xffffff : hexToNum(p.outline);
@@ -496,6 +565,34 @@ export class FighterRenderer {
     const boots = flash ? 0xffffff : hexToNum(p.boots);
     const bootRim = flash ? 0xffffff : adjustColor(p.boots, 1.45);
     const aura = hexToNum(p.aura);
+
+    // Translucent tinted afterimage silhouettes during forward dash, backdash & special
+    if (f.afterimages.length > 0) {
+      for (const ghost of f.afterimages) {
+        const life = 1 - ghost.age / ghost.maxAge;
+        const alpha = Math.max(0, life * 0.42);
+        const gsx = f.config.widthScale;
+        const gsy = f.config.heightScale;
+        const gx = ghost.x;
+        const gy = ghost.y;
+        const gd = ghost.facing;
+        const lean = ghost.state === 'dash_forward' ? 18 : ghost.state === 'dash_back' ? -12 : 8;
+
+        ag.fillStyle(aura, alpha * 0.85);
+        // Torso silhouette
+        ag.fillEllipse(gx + lean * gd, gy - 110 * gsy, 48 * gsx, 68 * gsy);
+        // Head silhouette
+        ag.fillCircle(gx + (lean + 6) * gd, gy - 162 * gsy, 17 * gsx);
+        // Stride legs silhouette
+        ag.lineStyle(15 * gsx, aura, alpha * 0.78);
+        ag.lineBetween(gx, gy - 76 * gsy, gx - 34 * gd * gsx, gy - 6);
+        ag.lineBetween(gx, gy - 76 * gsy, gx + 36 * gd * gsx, gy - 10);
+        // Rim speed trail lines
+        ag.lineStyle(2.5, 0xffffff, alpha * 0.55);
+        ag.lineBetween(gx - gd * 16, gy - 128 * gsy, gx - gd * 48, gy - 128 * gsy);
+        ag.lineBetween(gx - gd * 12, gy - 92 * gsy, gx - gd * 42, gy - 92 * gsy);
+      }
+    }
 
     // Contact shadow on ground deck (scales smoothly with air height)
     const airHeight = Math.max(0, f.groundY - f.y);
@@ -1036,6 +1133,15 @@ export class FighterRenderer {
         g.strokeEllipse(cx, cy, 108, 22);
         g.lineStyle(4, 0xffffff, 0.92);
         g.strokeEllipse(cx, cy, 96, 14);
+      } else if (pose.slashArc.kind === 'throw') {
+        const cx = tx(64);
+        const cy = ty(-128);
+        g.lineStyle(10, 0xfde047, 0.85);
+        g.beginPath();
+        g.arc(cx, cy, 46, dir === 1 ? -Math.PI * 0.65 : Math.PI * 0.35, dir === 1 ? Math.PI * 0.45 : Math.PI * 1.35, dir === -1);
+        g.strokePath();
+        g.lineStyle(3.5, 0xffffff, 0.95);
+        g.strokeCircle(cx + dir * 24, cy, 18);
       } else {
         const cx = tx(54);
         const cy = ty(-114);

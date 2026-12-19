@@ -1,3 +1,80 @@
+import type { StageId } from '../types';
+
+interface StageMusicTrack {
+  bass: number[];
+  lead: number[];
+  harmony: number[];
+  bassWave: OscillatorType;
+  leadWave: OscillatorType;
+  kickSteps: number[];
+  snareSteps: number[];
+  bassDur: number;
+  leadDur: number;
+}
+
+const STAGE_TRACKS: Record<StageId, StageMusicTrack> = {
+  // Flowing D-minor pentatonic bamboo/arcade melody
+  waterfall_forest: {
+    bass: [0, 0, 5, 3, 0, 0, 7, 5, -2, -2, 3, 5, 7, 5, 3, 0],
+    lead: [12, 15, 19, 17, 15, -1, 12, 10, 12, 14, 15, -1, 19, 17, 15, 14],
+    harmony: [7, -1, -1, -1, 10, -1, -1, -1, 5, -1, -1, -1, 12, -1, -1, -1],
+    bassWave: 'triangle',
+    leadWave: 'square',
+    kickSteps: [0, 4, 8, 12],
+    snareSteps: [4, 12],
+    bassDur: 0.16,
+    leadDur: 0.15,
+  },
+  // Mystical Phrygian dominant chant with heavy taiko pulse
+  ancient_temple: {
+    bass: [0, 0, 1, 0, 0, 0, 5, 4, 0, 0, 1, 4, 7, 5, 4, 1],
+    lead: [12, -1, 13, 16, 17, -1, 16, 13, 19, -1, 17, 16, 13, 12, -1, 13],
+    harmony: [7, -1, 7, -1, 8, -1, 7, -1, 12, -1, 10, -1, 8, -1, 7, -1],
+    bassWave: 'sawtooth',
+    leadWave: 'triangle',
+    kickSteps: [0, 3, 6, 8, 11, 14],
+    snareSteps: [4, 10, 12],
+    bassDur: 0.18,
+    leadDur: 0.19,
+  },
+  // Driving 90s synth-rock skyline groove
+  city_rooftop: {
+    bass: [0, 12, 0, 12, 3, 15, 3, 15, 5, 17, 5, 17, 7, 19, 10, 7],
+    lead: [19, 19, 17, 15, 12, -1, 15, 17, 19, 22, 19, 17, 15, 17, 14, -1],
+    harmony: [7, -1, 10, -1, 10, -1, 12, -1, 12, -1, 14, -1, 14, -1, 10, -1],
+    bassWave: 'sawtooth',
+    leadWave: 'square',
+    kickSteps: [0, 2, 6, 8, 10, 14],
+    snareSteps: [4, 12, 15],
+    bassDur: 0.11,
+    leadDur: 0.12,
+  },
+  // Disciplined shamisen-style staccato dojo riff
+  mountain_dojo: {
+    bass: [0, -1, 0, 7, 5, -1, 3, 0, -2, -1, 0, 5, 7, -1, 5, 3],
+    lead: [12, 12, 17, 15, 12, 10, 7, -1, 10, 12, 15, 17, 19, 15, 12, 10],
+    harmony: [-1, 7, -1, -1, 10, -1, 7, -1, -1, 5, -1, -1, 12, -1, 7, -1],
+    bassWave: 'triangle',
+    leadWave: 'sawtooth',
+    kickSteps: [0, 5, 8, 13],
+    snareSteps: [2, 6, 10, 14],
+    bassDur: 0.11,
+    leadDur: 0.1,
+  },
+  // Heavy gritty underground industrial riff
+  underground_arena: {
+    bass: [0, 0, 0, 3, 0, 0, 6, 5, 0, 0, 3, 0, 7, 6, 5, 3],
+    lead: [12, -1, 15, -1, 18, 17, 15, -1, 12, 12, 18, 17, 15, 13, 12, -1],
+    harmony: [0, -1, 6, -1, 0, -1, 7, -1, 0, -1, 6, -1, 10, -1, 7, -1],
+    bassWave: 'sawtooth',
+    leadWave: 'square',
+    kickSteps: [0, 1, 6, 8, 9, 14],
+    snareSteps: [4, 12],
+    bassDur: 0.14,
+    leadDur: 0.13,
+  },
+};
+
 class ArcadeAudioEngine {
   private ctx: AudioContext | null = null;
   private musicGain: GainNode | null = null;
@@ -100,36 +177,54 @@ class ArcadeAudioEngine {
     source.start(now);
   }
 
-  public startStageMusic(bpm = 126, rootHz = 146.83): void {
+  public startStageMusic(bpm = 126, rootHz = 146.83, stageId: StageId = 'waterfall_forest'): void {
     this.stopMusic();
     if (!this.unlocked) this.unlock();
     const ctx = this.ensureContext();
     if (!ctx) return;
 
+    const track = STAGE_TRACKS[stageId] ?? STAGE_TRACKS.waterfall_forest;
     const beatMs = Math.round((60 / bpm / 2) * 1000); // 8th notes
-    const bassPattern = [0, 0, 3, 5, 0, 0, 7, 5, 0, 3, 5, 8, 7, 5, 3, 2];
-    const leadPattern = [12, -1, 15, 14, 12, -1, 10, 12, 17, -1, 15, 14, 12, 10, 7, -1];
     this.stepIdx = 0;
 
     this.musicInterval = window.setInterval(() => {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const i = this.stepIdx % 16;
-      const bassSemi = bassPattern[i];
-      const leadSemi = leadPattern[i];
+      const bassSemi = track.bass[i];
+      const leadSemi = track.lead[i];
+      const harmSemi = track.harmony[i];
 
-      const bassFreq = rootHz * Math.pow(2, bassSemi / 12);
-      this.playTone(bassFreq, bassFreq * 0.99, 0.14, 'sawtooth', 0.22, this.musicGain);
+      if (bassSemi > -99 && bassSemi !== -1) {
+        const bassFreq = rootHz * Math.pow(2, bassSemi / 12);
+        this.playTone(bassFreq, bassFreq * 0.99, track.bassDur, track.bassWave, 0.21, this.musicGain);
+      }
 
       if (leadSemi >= 0) {
         const leadFreq = rootHz * Math.pow(2, leadSemi / 12);
-        this.playTone(leadFreq, leadFreq, 0.13, 'square', 0.085, this.musicGain);
+        this.playTone(leadFreq, leadFreq, track.leadDur, track.leadWave, 0.085, this.musicGain);
       }
 
-      if (i % 4 === 0) {
-        this.playTone(115, 42, 0.09, 'sine', 0.34, this.musicGain);
+      if (harmSemi >= 0) {
+        const harmFreq = rootHz * Math.pow(2, harmSemi / 12);
+        this.playTone(harmFreq, harmFreq, 0.12, 'triangle', 0.055, this.musicGain);
       }
-      if (i % 4 === 2) {
-        this.playNoise(0.05, 0.08, 3200);
+
+      if (track.kickSteps.includes(i)) {
+        this.playTone(
+          stageId === 'ancient_temple' ? 140 : 118,
+          stageId === 'ancient_temple' ? 38 : 42,
+          0.11,
+          'sine',
+          0.34,
+          this.musicGain,
+        );
+      }
+      if (track.snareSteps.includes(i)) {
+        this.playNoise(
+          stageId === 'mountain_dojo' ? 0.035 : 0.06,
+          stageId === 'underground_arena' ? 0.13 : 0.085,
+          stageId === 'mountain_dojo' ? 4100 : 3000,
+        );
       }
       this.stepIdx++;
     }, beatMs);
@@ -155,6 +250,17 @@ class ArcadeAudioEngine {
 
   public playJump(): void {
     this.playTone(180, 420, 0.12, 'triangle', 0.2, this.sfxGain);
+  }
+
+  public playDash(isBack = false): void {
+    this.playNoise(0.09, 0.18, isBack ? 2900 : 1850);
+    this.playTone(isBack ? 420 : 280, isBack ? 180 : 520, 0.085, 'triangle', 0.16, this.sfxGain);
+  }
+
+  public playThrow(): void {
+    this.playTone(150, 62, 0.2, 'sawtooth', 0.42, this.sfxGain);
+    this.playTone(320, 140, 0.14, 'square', 0.22, this.sfxGain);
+    this.playNoise(0.16, 0.34, 1500);
   }
 
   public playSwing(heavy = false): void {

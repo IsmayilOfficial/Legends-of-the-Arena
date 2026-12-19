@@ -20,6 +20,7 @@ export interface HitResolutionEvent {
   shakeIntensity: number;
   comboCount: number;
   isKo: boolean;
+  clashed?: boolean;
 }
 
 export function computeDamage(
@@ -46,7 +47,8 @@ export function applyHitToDefender(
   damageMultiplier = 1,
 ): HitResolutionEvent {
   const data = ATTACK_FRAME_DATA[kind];
-  const blocked = isActivelyGuarding(defender, defenderInput, data.hitHeight);
+  const isThrow = kind === 'throw';
+  const blocked = !isThrow && isActivelyGuarding(defender, defenderInput, data.hitHeight);
 
   if (blocked) {
     const chip = Math.max(1, Math.round(data.chipDamage * damageMultiplier));
@@ -147,7 +149,58 @@ export function resolveMeleeExchange(
   const p1Hurt = getFighterHurtbox(p1);
   const p2Hurt = getFighterHurtbox(p2);
 
-  if (p1Hit && p1.activeAttack && p2.invulnerableTimer <= 0 && rectsOverlap(p1Hit, p2Hurt)) {
+  const p1CanConnect =
+    p1Hit &&
+    p1.activeAttack &&
+    p2.invulnerableTimer <= 0 &&
+    (p1.activeAttack !== 'throw' || p2.grounded) &&
+    rectsOverlap(p1Hit, p2Hurt);
+
+  const p2CanConnect =
+    p2Hit &&
+    p2.activeAttack &&
+    p1.invulnerableTimer <= 0 &&
+    (p2.activeAttack !== 'throw' || p1.grounded) &&
+    rectsOverlap(p2Hit, p1Hurt);
+
+  // Simultaneous throw tech / clash breaks both fighters cleanly apart
+  if (
+    p1CanConnect &&
+    p2CanConnect &&
+    p1.activeAttack === 'throw' &&
+    p2.activeAttack === 'throw'
+  ) {
+    p1.attackHasHit = true;
+    p2.attackHasHit = true;
+    p1.activeAttack = null;
+    p2.activeAttack = null;
+    p1.state = 'idle';
+    p2.state = 'idle';
+    p1.stateTimer = 0;
+    p2.stateTimer = 0;
+    p1.vx = -p1.facing * 260;
+    p2.vx = -p2.facing * 260;
+    const midX = (p1.x + p2.x) * 0.5;
+    const midY = (p1.y + p2.y) * 0.5 - 108;
+    events.push({
+      attacker: p1,
+      defender: p2,
+      kind: 'throw',
+      label: 'THROW CLASH',
+      damage: 0,
+      blocked: true,
+      hitX: midX,
+      hitY: midY,
+      hitstop: 0.08,
+      shakeIntensity: 0.01,
+      comboCount: 0,
+      isKo: false,
+      clashed: true,
+    });
+    return events;
+  }
+
+  if (p1CanConnect && p1Hit && p1.activeAttack) {
     p1.attackHasHit = true;
     const hitX = (Math.max(p1Hit.x, p2Hurt.x) + Math.min(p1Hit.x + p1Hit.width, p2Hurt.x + p2Hurt.width)) / 2;
     const hitY = (Math.max(p1Hit.y, p2Hurt.y) + Math.min(p1Hit.y + p1Hit.height, p2Hurt.y + p2Hurt.height)) / 2;
@@ -164,7 +217,7 @@ export function resolveMeleeExchange(
     );
   }
 
-  if (p2Hit && p2.activeAttack && p1.invulnerableTimer <= 0 && rectsOverlap(p2Hit, p1Hurt)) {
+  if (p2CanConnect && p2Hit && p2.activeAttack) {
     p2.attackHasHit = true;
     const hitX = (Math.max(p2Hit.x, p1Hurt.x) + Math.min(p2Hit.x + p2Hit.width, p1Hurt.x + p1Hurt.width)) / 2;
     const hitY = (Math.max(p2Hit.y, p1Hurt.y) + Math.min(p2Hit.y + p2Hit.height, p1Hurt.y + p1Hurt.height)) / 2;

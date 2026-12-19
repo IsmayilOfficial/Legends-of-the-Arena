@@ -18,6 +18,9 @@ export const CROUCH_HURTBOX_HEIGHT = 114;
 
 export const INPUT_BUFFER_WINDOW = 0.14;
 export const DOUBLE_TAP_WINDOW = 0.24;
+export const DASH_FORWARD_DURATION = 0.22;
+export const DASH_BACK_DURATION = 0.20;
+export const BACKDASH_INVULN_DURATION = 0.13;
 
 export interface AttackFrameData {
   label: string;
@@ -158,6 +161,29 @@ export const ATTACK_FRAME_DATA: Record<AttackKind, AttackFrameData> = {
     causesKnockdown: true,
     shakeIntensity: 0.009,
     hitHeight: 'low',
+  },
+  throw: {
+    label: 'Throw',
+    startup: 0.08,
+    active: 0.09,
+    recovery: 0.28,
+    damage: 16,
+    chipDamage: 0,
+    knockbackX: 400,
+    knockbackY: -470,
+    hitstun: 0.52,
+    blockstun: 0,
+    hitstop: 0.085,
+    energyGainAttacker: 16,
+    energyGainDefender: 7,
+    scoreValue: 400,
+    rangeX: 98,
+    offsetY: -102,
+    boxWidth: 84,
+    boxHeight: 118,
+    causesKnockdown: true,
+    shakeIntensity: 0.014,
+    hitHeight: 'mid',
   },
   special: {
     label: 'Special Attack',

@@ -191,9 +191,12 @@ export function CharacterSelectScreen({
         <div className="hidden lg:flex flex-col border border-sky-400/40 bg-[#15111a] p-4">
           <div className="text-xs font-bold tracking-wider text-sky-300 mb-2">
             {mode === 'versus' ? 'PLAYER 2' : mode === 'arcade' ? 'LADDER OPPONENT' : 'OPPONENT'}
+            {showP2Picker && p1Id === p2Id && (
+              <span className="ml-2 text-amber-300">· ALT PALETTE</span>
+            )}
           </div>
           <div className="mx-auto overflow-hidden border-2 border-sky-400/80">
-            <FighterPortrait fighterId={p2.id} size={132} flip />
+            <FighterPortrait fighterId={p2.id} size={132} flip altPalette={p1Id === p2Id} />
           </div>
           <div className="mt-3 font-display text-3xl font-extrabold italic text-white leading-none">
             {p2.name}

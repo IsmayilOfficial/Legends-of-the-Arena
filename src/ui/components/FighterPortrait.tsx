@@ -1,10 +1,11 @@
-import { getFighterById } from '../../data/characters/roster';
+import { getFighterById, getFighterPalette } from '../../data/characters/roster';
 import type { FighterId } from '../../game/types';
 
 interface FighterPortraitProps {
   fighterId: FighterId;
   size?: number;
   flip?: boolean;
+  altPalette?: boolean;
   className?: string;
 }
 
@@ -12,13 +13,15 @@ export function FighterPortrait({
   fighterId,
   size = 64,
   flip = false,
+  altPalette = false,
   className = '',
 }: FighterPortraitProps) {
   const f = getFighterById(fighterId);
-  const p = f.palette;
+  const p = getFighterPalette(fighterId, altPalette);
   const v = f.visual;
-  const gradId = `pbg_${f.id}`;
-  const skinGradId = `skin_${f.id}`;
+  const suffix = altPalette ? '_alt' : '';
+  const gradId = `pbg_${f.id}${suffix}`;
+  const skinGradId = `skin_${f.id}${suffix}`;
 
   return (
     <svg
