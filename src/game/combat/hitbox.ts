@@ -28,7 +28,7 @@ export function rectsOverlap(a: Rect, b: Rect): boolean {
 export function getFighterHurtbox(f: FighterBoxInput): Rect {
   const width = BASE_HURTBOX_WIDTH * f.config.widthScale;
   const fullHeight = BASE_HURTBOX_HEIGHT * f.config.heightScale;
-  const isCrouching = f.state === 'crouch' || (f.state === 'block' && false);
+  const isCrouching = f.state === 'crouch' || f.state === 'sweep';
   const isDown = f.state === 'knockdown' || f.state === 'defeat';
 
   if (isDown) {
@@ -56,7 +56,14 @@ export function getFighterHurtbox(f: FighterBoxInput): Rect {
 
 export function getFighterHitbox(f: FighterBoxInput): Rect | null {
   if (!f.activeAttack) return null;
-  const attackStates: FighterPoseState[] = ['punch', 'light_kick', 'heavy_kick', 'special'];
+  const attackStates: FighterPoseState[] = [
+    'punch',
+    'light_kick',
+    'heavy_kick',
+    'uppercut',
+    'sweep',
+    'special',
+  ];
   if (!attackStates.includes(f.state)) return null;
 
   const data = ATTACK_FRAME_DATA[f.activeAttack];

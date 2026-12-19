@@ -6,24 +6,41 @@ function hexToNum(hex: string): number {
   return parseInt(hex.replace('#', ''), 16);
 }
 
+function adjustColor(hex: string, factor: number): number {
+  const n = hexToNum(hex);
+  const r = Math.max(0, Math.min(255, Math.round(((n >> 16) & 0xff) * factor)));
+  const g = Math.max(0, Math.min(255, Math.round(((n >> 8) & 0xff) * factor)));
+  const b = Math.max(0, Math.min(255, Math.round((n & 0xff) * factor)));
+  return (r << 16) | (g << 8) | b;
+}
+
+interface Vec2 {
+  x: number;
+  y: number;
+}
+
 interface Pose {
   bodyOffsetX: number;
   bodyOffsetY: number;
-  torsoLean: number; // radians
+  torsoLean: number;
   headTilt: number;
-  frontShoulder: { x: number; y: number };
-  frontElbow: { x: number; y: number };
-  frontHand: { x: number; y: number };
-  backShoulder: { x: number; y: number };
-  backElbow: { x: number; y: number };
-  backHand: { x: number; y: number };
-  frontHip: { x: number; y: number };
-  frontKnee: { x: number; y: number };
-  frontFoot: { x: number; y: number };
-  backHip: { x: number; y: number };
-  backKnee: { x: number; y: number };
-  backFoot: { x: number; y: number };
-  slashArc?: { kind: 'punch' | 'kick' | 'heavy' | 'special' | 'katana'; alpha: number };
+  frontShoulder: Vec2;
+  frontElbow: Vec2;
+  frontHand: Vec2;
+  backShoulder: Vec2;
+  backElbow: Vec2;
+  backHand: Vec2;
+  frontHip: Vec2;
+  frontKnee: Vec2;
+  frontFoot: Vec2;
+  backHip: Vec2;
+  backKnee: Vec2;
+  backFoot: Vec2;
+  expression: 'focused' | 'shout' | 'hurt' | 'smirk';
+  slashArc?: {
+    kind: 'punch' | 'kick' | 'heavy' | 'uppercut' | 'sweep' | 'special' | 'katana';
+    alpha: number;
+  };
   blockShield?: boolean;
   specialAura?: number;
 }
@@ -33,91 +50,91 @@ function computePose(f: FighterEntity): Pose {
   const breath = Math.sin(t * 5.2);
   const st = f.stateTimer;
 
-  // Base fighting stance (coordinates relative to feet center (0, 0), +x forward, -y up)
-  let pose: Pose = {
+  const pose: Pose = {
     bodyOffsetX: 0,
     bodyOffsetY: breath * 3.5,
     torsoLean: 0.08,
     headTilt: 0,
-    backHip: { x: -12, y: -76 },
-    backKnee: { x: -26, y: -40 },
-    backFoot: { x: -34, y: -4 },
-    frontHip: { x: 10, y: -76 },
-    frontKnee: { x: 24, y: -38 },
-    frontFoot: { x: 30, y: -4 },
-    backShoulder: { x: -14, y: -130 },
-    backElbow: { x: 10, y: -112 + breath * 2 },
-    backHand: { x: 30, y: -126 + breath * 3 },
-    frontShoulder: { x: 14, y: -130 },
+    backHip: { x: -13, y: -76 },
+    backKnee: { x: -28, y: -39 },
+    backFoot: { x: -36, y: -4 },
+    frontHip: { x: 11, y: -76 },
+    frontKnee: { x: 26, y: -38 },
+    frontFoot: { x: 32, y: -4 },
+    backShoulder: { x: -15, y: -132 },
+    backElbow: { x: 9, y: -112 + breath * 2 },
+    backHand: { x: 30, y: -127 + breath * 3 },
+    frontShoulder: { x: 15, y: -132 },
     frontElbow: { x: 24, y: -106 + breath * 2 },
-    frontHand: { x: 42, y: -114 + breath * 3 },
+    frontHand: { x: 44, y: -116 + breath * 3 },
+    expression: 'focused',
   };
 
   if (f.state === 'walk_forward' || f.state === 'walk_back' || f.state === 'run') {
     const isRun = f.state === 'run';
-    const speed = isRun ? 15 : 10.5;
-    const stride = isRun ? 42 : 28;
+    const speed = isRun ? 15.5 : 10.5;
+    const stride = isRun ? 44 : 30;
     const dir = f.state === 'walk_back' ? -1 : 1;
     const s = Math.sin(t * speed * dir);
     const c = Math.cos(t * speed * dir);
-    const bob = Math.abs(c) * (isRun ? -9 : -5);
+    const bob = Math.abs(c) * (isRun ? -10 : -5);
 
     pose.bodyOffsetY = bob;
-    pose.torsoLean = isRun ? 0.34 : f.state === 'walk_back' ? -0.1 : 0.14;
-    pose.backFoot = { x: -s * stride, y: Math.min(-4, -4 - c * 18) };
-    pose.backKnee = { x: -s * stride * 0.55 + 8, y: -42 + bob * 0.5 };
-    pose.frontFoot = { x: s * stride, y: Math.min(-4, -4 + c * 18) };
-    pose.frontKnee = { x: s * stride * 0.55 + 10, y: -42 + bob * 0.5 };
-    pose.frontElbow = { x: 16 - s * 16, y: -106 + bob };
-    pose.frontHand = { x: 38 - s * 22, y: -118 + bob };
+    pose.torsoLean = isRun ? 0.36 : f.state === 'walk_back' ? -0.1 : 0.14;
+    pose.backFoot = { x: -s * stride, y: Math.min(-4, -4 - c * 19) };
+    pose.backKnee = { x: -s * stride * 0.52 + 10, y: -42 + bob * 0.5 };
+    pose.frontFoot = { x: s * stride, y: Math.min(-4, -4 + c * 19) };
+    pose.frontKnee = { x: s * stride * 0.52 + 12, y: -42 + bob * 0.5 };
+    pose.frontElbow = { x: 16 - s * 18, y: -106 + bob };
+    pose.frontHand = { x: 40 - s * 24, y: -118 + bob };
     pose.backElbow = { x: -4 + s * 18, y: -108 + bob };
     pose.backHand = { x: 22 + s * 22, y: -124 + bob };
     return pose;
   }
 
   if (f.state === 'crouch') {
-    pose.bodyOffsetY = 38;
+    pose.bodyOffsetY = 40;
     pose.torsoLean = 0.28;
     pose.backHip = { x: -16, y: -56 };
     pose.backKnee = { x: -4, y: -28 };
-    pose.backFoot = { x: -28, y: -4 };
+    pose.backFoot = { x: -30, y: -4 };
     pose.frontHip = { x: 10, y: -56 };
-    pose.frontKnee = { x: 34, y: -32 };
-    pose.frontFoot = { x: 26, y: -4 };
+    pose.frontKnee = { x: 35, y: -31 };
+    pose.frontFoot = { x: 28, y: -4 };
     pose.backShoulder = { x: -12, y: -96 };
     pose.frontShoulder = { x: 16, y: -96 };
     pose.backElbow = { x: 12, y: -82 };
-    pose.backHand = { x: 32, y: -92 };
-    pose.frontElbow = { x: 26, y: -74 };
-    pose.frontHand = { x: 46, y: -86 };
+    pose.backHand = { x: 34, y: -92 };
+    pose.frontElbow = { x: 28, y: -74 };
+    pose.frontHand = { x: 48, y: -86 };
     return pose;
   }
 
   if (f.state === 'jump') {
     const rising = f.vy < 0;
     pose.bodyOffsetY = -8;
-    pose.torsoLean = rising ? 0.14 : -0.06;
-    pose.backKnee = { x: -22, y: -48 };
-    pose.backFoot = { x: -34, y: -20 };
-    pose.frontKnee = { x: 26, y: -62 };
+    pose.torsoLean = rising ? 0.16 : -0.06;
+    pose.backKnee = { x: -24, y: -48 };
+    pose.backFoot = { x: -36, y: -18 };
+    pose.frontKnee = { x: 28, y: -64 };
     pose.frontFoot = { x: 14, y: -28 };
     pose.backElbow = { x: -14, y: -116 };
-    pose.backHand = { x: 12, y: -146 };
-    pose.frontElbow = { x: 28, y: -122 };
-    pose.frontHand = { x: 44, y: -142 };
+    pose.backHand = { x: 14, y: -148 };
+    pose.frontElbow = { x: 30, y: -122 };
+    pose.frontHand = { x: 46, y: -144 };
     return pose;
   }
 
   if (f.state === 'block') {
     pose.bodyOffsetX = -6;
     pose.bodyOffsetY = 8;
-    pose.torsoLean = -0.14;
-    pose.backFoot = { x: -42, y: -4 };
+    pose.torsoLean = -0.15;
+    pose.backFoot = { x: -44, y: -4 };
     pose.frontFoot = { x: 24, y: -4 };
     pose.backElbow = { x: 20, y: -122 };
-    pose.backHand = { x: 26, y: -152 };
-    pose.frontElbow = { x: 30, y: -116 };
-    pose.frontHand = { x: 34, y: -148 };
+    pose.backHand = { x: 26, y: -154 };
+    pose.frontElbow = { x: 32, y: -116 };
+    pose.frontHand = { x: 36, y: -150 };
     pose.blockShield = true;
     return pose;
   }
@@ -126,21 +143,26 @@ function computePose(f: FighterEntity): Pose {
     const d = ATTACK_FRAME_DATA.punch;
     const isHit = st >= d.startup && st < d.startup + d.active;
     const windup = st < d.startup;
-    const ext = windup ? -0.35 : isHit ? 1 : Math.max(0, 1 - (st - d.startup - d.active) / d.recovery);
+    const ext = windup
+      ? -0.35
+      : isHit
+        ? 1
+        : Math.max(0, 1 - (st - d.startup - d.active) / d.recovery);
 
-    pose.bodyOffsetX = ext * 14;
-    pose.torsoLean = 0.24 * ext;
+    pose.expression = 'shout';
+    pose.bodyOffsetX = ext * 15;
+    pose.torsoLean = 0.25 * ext;
     pose.backElbow = { x: -18 * ext, y: -116 };
     pose.backHand = { x: 6 - 14 * ext, y: -128 };
-    pose.frontShoulder = { x: 16 + ext * 10, y: -130 };
-    pose.frontElbow = { x: 24 + ext * 30, y: -126 };
-    pose.frontHand = { x: 36 + ext * 62, y: -128 };
-    pose.frontFoot = { x: 38 + ext * 8, y: -4 };
-    pose.backFoot = { x: -38, y: -4 };
+    pose.frontShoulder = { x: 16 + ext * 12, y: -131 };
+    pose.frontElbow = { x: 26 + ext * 32, y: -126 };
+    pose.frontHand = { x: 38 + ext * 64, y: -128 };
+    pose.frontFoot = { x: 40 + ext * 8, y: -4 };
+    pose.backFoot = { x: -40, y: -4 };
     if (isHit) {
       pose.slashArc = {
         kind: f.config.visual.weapon === 'katana' ? 'katana' : 'punch',
-        alpha: 0.9,
+        alpha: 0.92,
       };
     }
     return pose;
@@ -150,18 +172,23 @@ function computePose(f: FighterEntity): Pose {
     const d = ATTACK_FRAME_DATA.light_kick;
     const isHit = st >= d.startup && st < d.startup + d.active;
     const windup = st < d.startup;
-    const ext = windup ? -0.2 : isHit ? 1 : Math.max(0, 1 - (st - d.startup - d.active) / d.recovery);
+    const ext = windup
+      ? -0.2
+      : isHit
+        ? 1
+        : Math.max(0, 1 - (st - d.startup - d.active) / d.recovery);
 
+    pose.expression = 'shout';
     pose.torsoLean = -0.18 * ext;
     pose.bodyOffsetY = 6 * ext;
     pose.backFoot = { x: -24, y: -4 };
     pose.backKnee = { x: -18, y: -42 };
     pose.frontKnee = { x: 34 * ext + 12, y: -74 + 6 * ext };
-    pose.frontFoot = { x: 26 + ext * 82, y: -66 - ext * 8 };
+    pose.frontFoot = { x: 26 + ext * 84, y: -64 - ext * 10 };
     pose.backHand = { x: 16, y: -134 };
     pose.frontHand = { x: -14 * ext + 22, y: -114 };
     if (isHit) {
-      pose.slashArc = { kind: 'kick', alpha: 0.85 };
+      pose.slashArc = { kind: 'kick', alpha: 0.88 };
     }
     return pose;
   }
@@ -170,8 +197,13 @@ function computePose(f: FighterEntity): Pose {
     const d = ATTACK_FRAME_DATA.heavy_kick;
     const isHit = st >= d.startup && st < d.startup + d.active;
     const windup = st < d.startup;
-    const ext = windup ? -0.35 : isHit ? 1 : Math.max(0, 1 - (st - d.startup - d.active) / d.recovery);
+    const ext = windup
+      ? -0.35
+      : isHit
+        ? 1
+        : Math.max(0, 1 - (st - d.startup - d.active) / d.recovery);
 
+    pose.expression = 'shout';
     pose.torsoLean = -0.44 * ext;
     pose.bodyOffsetX = ext * 10;
     pose.bodyOffsetY = -8 * ext;
@@ -179,7 +211,7 @@ function computePose(f: FighterEntity): Pose {
     pose.backKnee = { x: -14, y: -42 };
     pose.frontHip = { x: 14, y: -86 };
     pose.frontKnee = { x: 28 + ext * 26, y: -108 * ext - 42 * (1 - ext) };
-    pose.frontFoot = { x: 26 + ext * 92, y: -136 * ext - 4 * (1 - ext) };
+    pose.frontFoot = { x: 26 + ext * 94, y: -136 * ext - 4 * (1 - ext) };
     pose.backElbow = { x: -24, y: -118 };
     pose.backHand = { x: -34, y: -102 };
     pose.frontElbow = { x: 10, y: -118 };
@@ -193,39 +225,97 @@ function computePose(f: FighterEntity): Pose {
     return pose;
   }
 
+  if (f.state === 'uppercut') {
+    const d = ATTACK_FRAME_DATA.uppercut;
+    const isHit = st >= d.startup && st < d.startup + d.active;
+    const windup = st < d.startup;
+    const ext = windup ? 0.15 : isHit ? 1 : 0.6;
+
+    pose.expression = 'shout';
+    pose.specialAura = isHit ? 0.72 : 0.35;
+    pose.bodyOffsetX = 12 * ext;
+    pose.bodyOffsetY = windup ? 28 : -16 * ext;
+    pose.torsoLean = 0.18;
+    pose.backKnee = { x: -20, y: -42 };
+    pose.backFoot = { x: -32, y: -6 };
+    pose.frontKnee = { x: 32, y: -74 };
+    pose.frontFoot = { x: 16, y: -32 };
+    pose.backElbow = { x: -22, y: -104 };
+    pose.backHand = { x: -30, y: -78 };
+    pose.frontShoulder = { x: 18, y: -134 };
+    pose.frontElbow = { x: 32, y: windup ? -100 : -166 };
+    pose.frontHand = { x: windup ? 28 : 42, y: windup ? -82 : -224 };
+    if (isHit) {
+      pose.slashArc = { kind: 'uppercut', alpha: 1 };
+    }
+    return pose;
+  }
+
+  if (f.state === 'sweep') {
+    const d = ATTACK_FRAME_DATA.sweep;
+    const isHit = st >= d.startup && st < d.startup + d.active;
+    const windup = st < d.startup;
+    const ext = windup
+      ? -0.25
+      : isHit
+        ? 1
+        : Math.max(0, 1 - (st - d.startup - d.active) / d.recovery);
+
+    pose.expression = 'shout';
+    pose.bodyOffsetX = 12 * ext;
+    pose.bodyOffsetY = 48;
+    pose.torsoLean = -0.22;
+    pose.backHip = { x: -16, y: -44 };
+    pose.backKnee = { x: -22, y: -20 };
+    pose.backFoot = { x: -38, y: -4 };
+    pose.frontHip = { x: 14, y: -42 };
+    pose.frontKnee = { x: 38 + ext * 36, y: -20 };
+    pose.frontFoot = { x: 40 + ext * 84, y: -8 };
+    pose.backElbow = { x: -16, y: -68 };
+    pose.backHand = { x: -34, y: -38 };
+    pose.frontElbow = { x: 12, y: -72 };
+    pose.frontHand = { x: 24, y: -44 };
+    if (isHit) {
+      pose.slashArc = { kind: 'sweep', alpha: 0.96 };
+    }
+    return pose;
+  }
+
   if (f.state === 'special') {
     const d = ATTACK_FRAME_DATA.special;
     const isHit = st >= d.startup && st < d.startup + d.active;
     const windup = st < d.startup;
     const ext = windup ? -0.4 : isHit ? 1 : 0.45;
 
+    pose.expression = 'shout';
     pose.bodyOffsetX = ext * 18;
     pose.torsoLean = 0.28 * ext;
-    pose.specialAura = isHit ? 1 : windup ? 0.6 : 0.35;
-    pose.backFoot = { x: -46, y: -4 };
-    pose.frontFoot = { x: 46, y: -4 };
-    pose.frontKnee = { x: 34, y: -40 };
+    pose.specialAura = isHit ? 1 : windup ? 0.65 : 0.35;
+    pose.backFoot = { x: -48, y: -4 };
+    pose.frontFoot = { x: 48, y: -4 };
+    pose.frontKnee = { x: 36, y: -40 };
     if (f.config.specialKind === 'crescent_kick') {
       pose.torsoLean = -0.35;
-      pose.frontKnee = { x: 44, y: -102 };
-      pose.frontFoot = { x: 96, y: -158 };
+      pose.frontKnee = { x: 46, y: -102 };
+      pose.frontFoot = { x: 98, y: -158 };
       pose.slashArc = { kind: 'special', alpha: 1 };
     } else if (f.config.specialKind === 'blade_arc' || f.config.specialKind === 'shadow_strike') {
       pose.frontShoulder = { x: 18, y: -132 };
-      pose.frontElbow = { x: 46, y: -124 };
-      pose.frontHand = { x: 88, y: -130 };
+      pose.frontElbow = { x: 48, y: -124 };
+      pose.frontHand = { x: 90, y: -130 };
       pose.slashArc = { kind: 'katana', alpha: 1 };
     } else {
       pose.backElbow = { x: 18, y: -122 };
       pose.backHand = { x: 58, y: -126 };
       pose.frontElbow = { x: 44, y: -118 };
-      pose.frontHand = { x: 92, y: -124 };
+      pose.frontHand = { x: 94, y: -124 };
       pose.slashArc = { kind: 'special', alpha: isHit ? 1 : 0.55 };
     }
     return pose;
   }
 
   if (f.state === 'hitstun') {
+    pose.expression = 'hurt';
     pose.bodyOffsetX = -16;
     pose.bodyOffsetY = 6;
     pose.torsoLean = -0.38;
@@ -240,6 +330,7 @@ function computePose(f: FighterEntity): Pose {
   }
 
   if (f.state === 'knockdown' || f.state === 'defeat') {
+    pose.expression = 'hurt';
     pose.bodyOffsetX = -24;
     pose.bodyOffsetY = f.grounded ? 52 : 12;
     pose.torsoLean = f.grounded ? -1.42 : -0.88;
@@ -259,15 +350,16 @@ function computePose(f: FighterEntity): Pose {
 
   if (f.state === 'victory') {
     const cheer = Math.sin(t * 7) * 5;
+    pose.expression = 'smirk';
     pose.bodyOffsetY = -4;
     pose.torsoLean = -0.06;
     pose.frontElbow = { x: 22, y: -152 + cheer };
-    pose.frontHand = { x: 26, y: -186 + cheer };
+    pose.frontHand = { x: 28, y: -188 + cheer };
     pose.backElbow = { x: -24, y: -146 - cheer * 0.5 };
-    pose.backHand = { x: -34, y: -176 - cheer * 0.5 };
+    pose.backHand = { x: -34, y: -178 - cheer * 0.5 };
     pose.backFoot = { x: -28, y: -4 };
     pose.frontFoot = { x: 28, y: -4 };
-    pose.specialAura = 0.45;
+    pose.specialAura = 0.48;
     return pose;
   }
 
@@ -301,6 +393,84 @@ export class FighterRenderer {
     this.labelText.destroy();
   }
 
+  /** Draws a sculpted, tapered, cel-shaded limb segment with muscle bulge & rim highlight */
+  private drawSculptedSegment(
+    g: Phaser.GameObjects.Graphics,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    rStart: number,
+    rEnd: number,
+    baseColor: number,
+    shadeColor: number,
+    rimColor: number,
+    outlineColor: number,
+  ): void {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    const nx = -dy / len;
+    const ny = dx / len;
+    const midX = (ax + bx) * 0.5;
+    const midY = (ay + by) * 0.5;
+    const bulge = Math.max(rStart, rEnd) * 1.12;
+
+    // Outer polygon points (clockwise)
+    const p1x = ax + nx * rStart;
+    const p1y = ay + ny * rStart;
+    const p2x = midX + nx * bulge;
+    const p2y = midY + ny * bulge;
+    const p3x = bx + nx * rEnd;
+    const p3y = by + ny * rEnd;
+    const p4x = bx - nx * rEnd;
+    const p4y = by - ny * rEnd;
+    const p5x = midX - nx * bulge * 0.9;
+    const p5y = midY - ny * bulge * 0.9;
+    const p6x = ax - nx * rStart;
+    const p6y = ay - ny * rStart;
+
+    g.fillStyle(baseColor, 1);
+    g.lineStyle(3, outlineColor, 1);
+    g.beginPath();
+    g.moveTo(p1x, p1y);
+    g.lineTo(p2x, p2y);
+    g.lineTo(p3x, p3y);
+    g.lineTo(p4x, p4y);
+    g.lineTo(p5x, p5y);
+    g.lineTo(p6x, p6y);
+    g.closePath();
+    g.fillPath();
+
+    // Cel shadow half along lower/back edge
+    g.fillStyle(shadeColor, 0.72);
+    g.beginPath();
+    g.moveTo(ax, ay);
+    g.lineTo(bx, by);
+    g.lineTo(p4x, p4y);
+    g.lineTo(p5x, p5y);
+    g.lineTo(p6x, p6y);
+    g.closePath();
+    g.fillPath();
+
+    // Subtle specular rim highlight on top edge
+    g.lineStyle(1.8, rimColor, 0.45);
+    g.lineBetween(p1x, p1y, p2x, p2y);
+    g.lineBetween(p2x, p2y, p3x, p3y);
+
+    // Crisp outer ink outline
+    g.lineStyle(2.8, outlineColor, 1);
+    g.beginPath();
+    g.moveTo(p1x, p1y);
+    g.lineTo(p2x, p2y);
+    g.lineTo(p3x, p3y);
+    g.lineTo(p4x, p4y);
+    g.lineTo(p5x, p5y);
+    g.lineTo(p6x, p6y);
+    g.closePath();
+    g.strokePath();
+  }
+
   public render(f: FighterEntity, shadowAlpha = 0.42, showTag = false): void {
     const g = this.graphics;
     const sg = this.shadowGraphics;
@@ -308,27 +478,41 @@ export class FighterRenderer {
     sg.clear();
 
     const p = f.config.palette;
-    const outline = f.hitFlashTimer > 0 ? 0xffffff : hexToNum(p.outline);
+    const v = f.config.visual;
     const flash = f.hitFlashTimer > 0.04;
+    const outline = f.hitFlashTimer > 0 ? 0xffffff : hexToNum(p.outline);
+
     const primary = flash ? 0xffffff : hexToNum(p.primary);
-    const primaryDark = flash ? 0xf8fafc : hexToNum(p.primaryDark);
+    const primaryDark = flash ? 0xe2e8f0 : hexToNum(p.primaryDark);
+    const primaryRim = flash ? 0xffffff : adjustColor(p.primary, 1.28);
     const secondary = flash ? 0xffffff : hexToNum(p.secondary);
+    const secondaryDark = flash ? 0xe2e8f0 : adjustColor(p.secondary, 0.72);
     const accent = flash ? 0xffffff : hexToNum(p.accent);
     const skin = flash ? 0xffffff : hexToNum(p.skin);
-    const skinShadow = flash ? 0xe2e8f0 : hexToNum(p.skinShadow);
+    const skinShadow = flash ? 0xdbeafe : hexToNum(p.skinShadow);
+    const skinRim = flash ? 0xffffff : adjustColor(p.skin, 1.15);
     const hair = flash ? 0xffffff : hexToNum(p.hair);
+    const hairRim = flash ? 0xffffff : adjustColor(p.hair, 1.65);
     const boots = flash ? 0xffffff : hexToNum(p.boots);
+    const bootRim = flash ? 0xffffff : adjustColor(p.boots, 1.45);
     const aura = hexToNum(p.aura);
 
-    // Contact shadow on ground deck (shrinks smoothly as fighter jumps)
+    // Contact shadow on ground deck (scales smoothly with air height)
     const airHeight = Math.max(0, f.groundY - f.y);
-    const shadowScale = Math.max(0.35, 1 - airHeight / 420);
+    const shadowScale = Math.max(0.32, 1 - airHeight / 420);
     sg.fillStyle(0x000000, shadowAlpha * shadowScale);
     sg.fillEllipse(
       f.x,
       f.groundY + 4,
-      98 * f.config.widthScale * shadowScale,
+      108 * f.config.widthScale * shadowScale,
       20 * shadowScale,
+    );
+    sg.fillStyle(0x000000, shadowAlpha * 0.45 * shadowScale);
+    sg.fillEllipse(
+      f.x,
+      f.groundY + 4,
+      68 * f.config.widthScale * shadowScale,
+      11 * shadowScale,
     );
 
     const pose = computePose(f);
@@ -339,287 +523,552 @@ export class FighterRenderer {
     const tx = (lx: number) => f.x + (lx + pose.bodyOffsetX) * sx * dir;
     const ty = (ly: number) => f.y + (ly + pose.bodyOffsetY) * sy;
 
-    // Special energy aura glow behind fighter
+    // Special / Uppercut energy aura glow behind fighter
     if (pose.specialAura && pose.specialAura > 0) {
-      const pulse = 0.88 + Math.sin(f.animTime * 28) * 0.14;
-      g.fillStyle(aura, 0.24 * pose.specialAura);
-      g.fillEllipse(tx(0), ty(-92), 118 * sx * pulse, 188 * sy * pulse);
-      g.lineStyle(3, aura, 0.65 * pose.specialAura);
-      g.strokeEllipse(tx(0), ty(-92), 104 * sx * pulse, 174 * sy * pulse);
+      const pulse = 0.9 + Math.sin(f.animTime * 28) * 0.14;
+      g.fillStyle(aura, 0.2 * pose.specialAura);
+      g.fillEllipse(tx(0), ty(-92), 132 * sx * pulse, 200 * sy * pulse);
+      g.lineStyle(3, aura, 0.62 * pose.specialAura);
+      g.strokeEllipse(tx(0), ty(-92), 112 * sx * pulse, 182 * sy * pulse);
     }
 
-    // Flowing sash / headband tails / ninja scarf behind torso
-    if (f.config.visual.hasCapeOrSash && f.config.visual.hasCapeOrSash !== 'none') {
-      const wave1 = Math.sin(f.animTime * 11) * 10;
-      const wave2 = Math.cos(f.animTime * 9.5) * 8;
-      const isHead = f.config.visual.hasCapeOrSash === 'headband_tails';
+    // Dual-segment flowing headband / scarf / sash ribbon behind torso
+    if (v.hasCapeOrSash && v.hasCapeOrSash !== 'none') {
+      const w1 = Math.sin(f.animTime * 11.5) * 11;
+      const w2 = Math.cos(f.animTime * 9.2) * 10;
+      const isHead = v.hasCapeOrSash === 'headband_tails';
       const anchorX = isHead ? tx(-10) : tx(-12);
-      const anchorY = isHead ? ty(-158) : ty(-128);
-      const ribbonColor = isHead ? secondary : f.config.visual.hasCapeOrSash === 'scarf' ? accent : secondary;
+      const anchorY = isHead ? ty(-158) : ty(-130);
+      const ribbonColor = isHead ? secondary : v.hasCapeOrSash === 'scarf' ? accent : secondary;
+      const ribbonDark = isHead ? secondaryDark : adjustColor(p.accent, 0.7);
 
-      g.lineStyle(3, outline, 1);
+      // Upper tail
       g.fillStyle(ribbonColor, 1);
+      g.lineStyle(2.5, outline, 1);
       g.beginPath();
       g.moveTo(anchorX, anchorY);
-      g.lineTo(anchorX - dir * 32, anchorY + 12 + wave1);
-      g.lineTo(anchorX - dir * 56, anchorY + 26 + wave2);
-      g.lineTo(anchorX - dir * 48, anchorY + 34 + wave2);
-      g.lineTo(anchorX - dir * 24, anchorY + 20 + wave1);
-      g.lineTo(anchorX, anchorY + 8);
+      g.lineTo(anchorX - dir * 32, anchorY + 10 + w1);
+      g.lineTo(anchorX - dir * 64, anchorY + 24 + w2);
+      g.lineTo(anchorX - dir * 56, anchorY + 34 + w2);
+      g.lineTo(anchorX - dir * 28, anchorY + 21 + w1);
+      g.lineTo(anchorX, anchorY + 9);
+      g.closePath();
+      g.fillPath();
+      g.strokePath();
+
+      // Secondary lower tail for depth
+      g.fillStyle(ribbonDark, 1);
+      g.beginPath();
+      g.moveTo(anchorX, anchorY + 4);
+      g.lineTo(anchorX - dir * 26, anchorY + 22 + w2 * 0.7);
+      g.lineTo(anchorX - dir * 48, anchorY + 40 + w1 * 0.7);
+      g.lineTo(anchorX - dir * 40, anchorY + 45 + w1 * 0.7);
+      g.lineTo(anchorX - dir * 20, anchorY + 28 + w2 * 0.7);
       g.closePath();
       g.fillPath();
       g.strokePath();
     }
 
-    const drawLimb = (
-      x1: number,
-      y1: number,
-      x2: number,
-      y2: number,
-      thickness: number,
-      color: number,
-    ) => {
-      g.lineStyle(thickness + 5, outline, 1);
-      g.lineBetween(tx(x1), ty(y1), tx(x2), ty(y2));
-      g.lineStyle(thickness, color, 1);
-      g.lineBetween(tx(x1), ty(y1), tx(x2), ty(y2));
-    };
+    const heavyBuild = v.build === 'heavy' || v.build === 'muscular';
+    const leanBuild = v.build === 'lean' || v.build === 'agile';
+    const thighR = heavyBuild ? 14 : leanBuild ? 10 : 12;
+    const calfR = heavyBuild ? 12 : leanBuild ? 8.5 : 10;
+    const bicepR = heavyBuild ? 13 : leanBuild ? 8.5 : 10.5;
+    const forearmR = heavyBuild ? 11.5 : leanBuild ? 7.5 : 9;
 
-    const legThick = f.config.visual.build === 'heavy' || f.config.visual.build === 'muscular' ? 20 : 15;
-    const armThick = f.config.visual.build === 'heavy' || f.config.visual.build === 'muscular' ? 18 : 13;
+    const coveredArms = v.build === 'stealth' || v.build === 'armored';
+    const backArmColor = coveredArms ? primaryDark : skinShadow;
+    const backArmShade = coveredArms ? adjustColor(p.primaryDark, 0.75) : adjustColor(p.skinShadow, 0.82);
 
     // 1. Back Arm
-    drawLimb(pose.backShoulder.x, pose.backShoulder.y, pose.backElbow.x, pose.backElbow.y, armThick, f.config.visual.build === 'stealth' || f.config.visual.build === 'armored' ? primaryDark : skinShadow);
-    drawLimb(pose.backElbow.x, pose.backElbow.y, pose.backHand.x, pose.backHand.y, armThick - 2, f.config.visual.weapon === 'gauntlets' ? secondary : skinShadow);
-    g.fillStyle(outline, 1);
-    g.fillCircle(tx(pose.backHand.x), ty(pose.backHand.y), armThick * 0.56);
-    g.fillStyle(f.config.visual.weapon === 'gauntlets' ? accent : skinShadow, 1);
-    g.fillCircle(tx(pose.backHand.x), ty(pose.backHand.y), armThick * 0.42);
+    this.drawSculptedSegment(
+      g,
+      tx(pose.backShoulder.x), ty(pose.backShoulder.y),
+      tx(pose.backElbow.x), ty(pose.backElbow.y),
+      bicepR, bicepR * 0.84,
+      backArmColor, backArmShade, skinRim, outline,
+    );
+    this.drawSculptedSegment(
+      g,
+      tx(pose.backElbow.x), ty(pose.backElbow.y),
+      tx(pose.backHand.x), ty(pose.backHand.y),
+      forearmR, forearmR * 0.78,
+      v.weapon === 'gauntlets' ? secondaryDark : backArmColor,
+      backArmShade,
+      v.weapon === 'gauntlets' ? accent : skinRim,
+      outline,
+    );
+    // Back fist
+    g.fillStyle(v.weapon === 'gauntlets' ? accent : skinShadow, 1);
+    g.lineStyle(2.5, outline, 1);
+    g.fillCircle(tx(pose.backHand.x), ty(pose.backHand.y), forearmR * 0.82);
+    g.strokeCircle(tx(pose.backHand.x), ty(pose.backHand.y), forearmR * 0.82);
 
     // 2. Back Leg
-    drawLimb(pose.backHip.x, pose.backHip.y, pose.backKnee.x, pose.backKnee.y, legThick, primaryDark);
-    drawLimb(pose.backKnee.x, pose.backKnee.y, pose.backFoot.x, pose.backFoot.y, legThick - 2, boots);
-    g.fillStyle(outline, 1);
-    g.fillEllipse(tx(pose.backFoot.x + 6), ty(pose.backFoot.y), 26 * sx, 12 * sy);
+    this.drawSculptedSegment(
+      g,
+      tx(pose.backHip.x), ty(pose.backHip.y),
+      tx(pose.backKnee.x), ty(pose.backKnee.y),
+      thighR, thighR * 0.82,
+      primaryDark, adjustColor(p.primaryDark, 0.75), primary, outline,
+    );
+    this.drawSculptedSegment(
+      g,
+      tx(pose.backKnee.x), ty(pose.backKnee.y),
+      tx(pose.backFoot.x), ty(pose.backFoot.y),
+      calfR, calfR * 0.72,
+      boots, adjustColor(p.boots, 0.75), bootRim, outline,
+    );
+    // Back knee pad / wrap
+    g.fillStyle(secondaryDark, 1);
+    g.lineStyle(2, outline, 1);
+    g.fillCircle(tx(pose.backKnee.x), ty(pose.backKnee.y), calfR * 0.72);
+    g.strokeCircle(tx(pose.backKnee.x), ty(pose.backKnee.y), calfR * 0.72);
+    // Back boot
     g.fillStyle(boots, 1);
-    g.fillEllipse(tx(pose.backFoot.x + 6), ty(pose.backFoot.y - 1), 21 * sx, 8 * sy);
+    g.lineStyle(2.5, outline, 1);
+    g.fillEllipse(tx(pose.backFoot.x + 8), ty(pose.backFoot.y), 28 * sx, 11 * sy);
+    g.strokeEllipse(tx(pose.backFoot.x + 8), ty(pose.backFoot.y), 28 * sx, 11 * sy);
 
-    // 3. Torso (trapezoid cel-shaded silhouette)
+    // 3. Sculpted Torso (with broad V-taper, lapels, belt & character gear)
     const leanShift = Math.sin(pose.torsoLean) * 58;
-    const shoulderY = -132 + Math.abs(Math.sin(pose.torsoLean)) * 12;
+    const shoulderY = -134 + Math.abs(Math.sin(pose.torsoLean)) * 12;
+    const chestY = -112;
     const hipY = -74;
-    const shHalf = f.config.visual.build === 'heavy' ? 32 : f.config.visual.build === 'muscular' ? 30 : 22;
-    const hipHalf = f.config.visual.build === 'heavy' ? 24 : 18;
+    const shHalf = v.build === 'heavy' ? 35 : v.build === 'muscular' ? 32 : v.build === 'agile' ? 21 : 24;
+    const hipHalf = v.build === 'heavy' ? 24 : 18;
 
-    const tlX = tx(-shHalf + leanShift * 0.8);
+    const tlX = tx(-shHalf + leanShift * 0.84);
     const tlY = ty(shoulderY);
-    const trX = tx(shHalf + leanShift * 0.8);
-    const trY = ty(shoulderY + 4);
+    const trX = tx(shHalf + leanShift * 0.84);
+    const trY = ty(shoulderY + 3);
+    const mrX = tx(shHalf * 0.88 + leanShift * 0.45);
+    const mrY = ty(chestY);
+    const mlX = tx(-shHalf * 0.88 + leanShift * 0.45);
+    const mlY = ty(chestY);
     const brX = tx(hipHalf);
     const brY = ty(hipY);
     const blX = tx(-hipHalf);
     const blY = ty(hipY);
 
+    // Armored skirt / gi flaps extending over hips
+    if (v.build === 'armored' || v.build === 'balanced' || v.build === 'stealth') {
+      g.fillStyle(primaryDark, 1);
+      g.lineStyle(2.5, outline, 1);
+      g.beginPath();
+      g.moveTo(blX - dir * 2, blY - 4);
+      g.lineTo(brX + dir * 2, brY - 4);
+      g.lineTo(brX + dir * 8, brY + 20 * sy);
+      g.lineTo(blX - dir * 10, blY + 20 * sy);
+      g.closePath();
+      g.fillPath();
+      g.strokePath();
+      // Accent trim edge on samurai kusazuri armor plates
+      if (v.build === 'armored') {
+        g.lineStyle(3, accent, 0.9);
+        g.lineBetween(blX - dir * 9, blY + 18 * sy, brX + dir * 7, brY + 18 * sy);
+      }
+    }
+
     g.fillStyle(primary, 1);
-    g.lineStyle(3.5, outline, 1);
     g.beginPath();
     g.moveTo(tlX, tlY);
     g.lineTo(trX, trY);
+    g.lineTo(mrX, mrY);
     g.lineTo(brX, brY);
     g.lineTo(blX, blY);
+    g.lineTo(mlX, mlY);
     g.closePath();
     g.fillPath();
-    g.strokePath();
 
-    // Cel shadow half on back of torso
-    g.fillStyle(primaryDark, 0.72);
+    // Cel shadow half (back side of torso)
+    g.fillStyle(primaryDark, 0.78);
     g.beginPath();
     g.moveTo(tlX, tlY);
-    g.lineTo((tlX + trX) * 0.5, (tlY + trY) * 0.5);
-    g.lineTo((blX + brX) * 0.5, (blY + brY) * 0.5);
+    g.lineTo((tlX + trX) * 0.52, (tlY + trY) * 0.52);
+    g.lineTo((mlX + mrX) * 0.46, (mlY + mrY) * 0.52);
+    g.lineTo((blX + brX) * 0.48, (blY + brY) * 0.5);
     g.lineTo(blX, blY);
+    g.lineTo(mlX, mlY);
     g.closePath();
     g.fillPath();
 
-    // Belt / chest strap detail
-    g.fillStyle(secondary, 1);
-    g.lineStyle(2.5, outline, 1);
-    g.fillRect(
-      Math.min(blX, brX) - 2,
-      blY - 12 * sy,
-      Math.abs(brX - blX) + 4,
-      14 * sy,
-    );
-    g.strokeRect(
-      Math.min(blX, brX) - 2,
-      blY - 12 * sy,
-      Math.abs(brX - blX) + 4,
-      14 * sy,
-    );
-
-    // Accent diagonal sash or gi lapel
-    g.lineStyle(5, accent, 1);
-    g.lineBetween(tx(leanShift * 0.6 - 6), ty(shoulderY + 6), tx(6), ty(hipY - 12));
-
-    // 4. Front Leg
-    drawLimb(pose.frontHip.x, pose.frontHip.y, pose.frontKnee.x, pose.frontKnee.y, legThick, primary);
-    drawLimb(pose.frontKnee.x, pose.frontKnee.y, pose.frontFoot.x, pose.frontFoot.y, legThick - 2, f.config.visual.build === 'agile' ? primary : boots);
-    g.fillStyle(outline, 1);
-    g.fillEllipse(tx(pose.frontFoot.x + 8), ty(pose.frontFoot.y), 28 * sx, 13 * sy);
-    g.fillStyle(boots, 1);
-    g.fillEllipse(tx(pose.frontFoot.x + 8), ty(pose.frontFoot.y - 1), 22 * sx, 9 * sy);
-
-    // 5. Head & Character Identity
-    const headX = tx(leanShift * 0.92 + 2);
-    const headY = ty(shoulderY - 22);
-    const headR = (f.config.visual.build === 'heavy' ? 19 : 17) * Math.min(sx, sy);
-
-    g.fillStyle(skin, 1);
-    g.lineStyle(3, outline, 1);
-    g.fillCircle(headX, headY, headR);
-    g.strokeCircle(headX, headY, headR);
-
-    // Ninja/assassin face mask
-    if (f.config.visual.headgear === 'mask') {
+    // Chest V-neck skin or armor plate detail
+    if (v.build === 'armored') {
       g.fillStyle(secondary, 1);
+      g.lineStyle(2, outline, 1);
       g.beginPath();
-      g.arc(headX, headY + 2, headR - 1, 0.1, Math.PI - 0.1);
+      g.moveTo(tx(-16 + leanShift * 0.75), ty(shoulderY + 8));
+      g.lineTo(tx(18 + leanShift * 0.75), ty(shoulderY + 8));
+      g.lineTo(tx(14 + leanShift * 0.4), ty(chestY + 16));
+      g.lineTo(tx(-14 + leanShift * 0.4), ty(chestY + 16));
       g.closePath();
       g.fillPath();
       g.strokePath();
+    } else if (v.build === 'balanced' || v.build === 'brawler') {
+      // Open martial arts collar showing chest
+      g.fillStyle(skin, 1);
+      g.beginPath();
+      g.moveTo(tx(-8 + leanShift * 0.78), ty(shoulderY + 2));
+      g.lineTo(tx(11 + leanShift * 0.78), ty(shoulderY + 2));
+      g.lineTo(tx(4 + leanShift * 0.45), ty(chestY + 12));
+      g.closePath();
+      g.fillPath();
     }
 
-    // Hair / Hood / Crest
+    // Crisp rim highlight on front shoulder edge
+    g.lineStyle(2.4, primaryRim, 0.55);
+    g.lineBetween(trX, trY, mrX, mrY);
+
+    // Outer torso outline
+    g.lineStyle(3, outline, 1);
+    g.beginPath();
+    g.moveTo(tlX, tlY);
+    g.lineTo(trX, trY);
+    g.lineTo(mrX, mrY);
+    g.lineTo(brX, brY);
+    g.lineTo(blX, blY);
+    g.lineTo(mlX, mlY);
+    g.closePath();
+    g.strokePath();
+
+    // Diagonal lapel / harness / chest strap
+    g.lineStyle(6.5, secondary, 1);
+    g.lineBetween(tx(leanShift * 0.6 - 7), ty(shoulderY + 5), tx(9), ty(hipY - 12));
+    g.lineStyle(2.2, accent, 0.9);
+    g.lineBetween(tx(leanShift * 0.6 - 5), ty(shoulderY + 5), tx(11), ty(hipY - 12));
+
+    // Cloth fold lines across ribs
+    g.lineStyle(1.6, outline, 0.35);
+    g.lineBetween(tx(-10 + leanShift * 0.25), ty(chestY + 14), tx(12 + leanShift * 0.2), ty(chestY + 18));
+
+    // Thick waist belt + knot + buckle
+    g.fillStyle(secondary, 1);
+    g.lineStyle(2.5, outline, 1);
+    g.fillRect(Math.min(blX, brX) - 3, blY - 13 * sy, Math.abs(brX - blX) + 6, 14 * sy);
+    g.strokeRect(Math.min(blX, brX) - 3, blY - 13 * sy, Math.abs(brX - blX) + 6, 14 * sy);
+    // Belt buckle / knot highlight
+    g.fillStyle(accent, 1);
+    g.fillRect(tx(6), blY - 11 * sy, 10 * dir, 10 * sy);
+    g.strokeRect(tx(6), blY - 11 * sy, 10 * dir, 10 * sy);
+
+    // 4. Front Leg (thigh, knee guard, calf, detailed boot)
+    this.drawSculptedSegment(
+      g,
+      tx(pose.frontHip.x), ty(pose.frontHip.y),
+      tx(pose.frontKnee.x), ty(pose.frontKnee.y),
+      thighR, thighR * 0.84,
+      primary, primaryDark, primaryRim, outline,
+    );
+    this.drawSculptedSegment(
+      g,
+      tx(pose.frontKnee.x), ty(pose.frontKnee.y),
+      tx(pose.frontFoot.x), ty(pose.frontFoot.y),
+      calfR, calfR * 0.72,
+      v.build === 'agile' ? primary : boots,
+      v.build === 'agile' ? primaryDark : adjustColor(p.boots, 0.72),
+      v.build === 'agile' ? primaryRim : bootRim,
+      outline,
+    );
+    // Muay Thai / Ninja shin wrap bands
+    if (v.build === 'agile' || v.build === 'lean' || v.build === 'balanced') {
+      g.lineStyle(3, accent, 0.85);
+      const wx = tx((pose.frontKnee.x + pose.frontFoot.x) * 0.52);
+      const wy = ty((pose.frontKnee.y + pose.frontFoot.y) * 0.52);
+      g.lineBetween(wx - 6, wy, wx + 6, wy);
+    }
+    // Front knee guard
+    g.fillStyle(secondary, 1);
+    g.lineStyle(2.2, outline, 1);
+    g.fillCircle(tx(pose.frontKnee.x), ty(pose.frontKnee.y), calfR * 0.74);
+    g.strokeCircle(tx(pose.frontKnee.x), ty(pose.frontKnee.y), calfR * 0.74);
+    // Front boot with sole highlight
+    g.fillStyle(boots, 1);
+    g.lineStyle(2.5, outline, 1);
+    g.fillEllipse(tx(pose.frontFoot.x + 9), ty(pose.frontFoot.y), 30 * sx, 12 * sy);
+    g.strokeEllipse(tx(pose.frontFoot.x + 9), ty(pose.frontFoot.y), 30 * sx, 12 * sy);
+    g.lineStyle(2, bootRim, 0.65);
+    g.lineBetween(tx(pose.frontFoot.x - 2), ty(pose.frontFoot.y - 4), tx(pose.frontFoot.x + 18), ty(pose.frontFoot.y - 4));
+
+    // Shoulder Cap / Armored Pauldron (Samurai & Heavyweight)
+    const fShX = tx(pose.frontShoulder.x);
+    const fShY = ty(pose.frontShoulder.y);
+    if (v.build === 'armored') {
+      g.fillStyle(secondary, 1);
+      g.lineStyle(2.5, outline, 1);
+      g.fillEllipse(fShX - dir * 3, fShY - 2, 26 * sx, 16 * sy);
+      g.strokeEllipse(fShX - dir * 3, fShY - 2, 26 * sx, 16 * sy);
+      g.lineStyle(2, accent, 0.9);
+      g.lineBetween(fShX - dir * 13, fShY + 1, fShX + dir * 7, fShY + 1);
+    }
+
+    // 5. Sculpted Head & Expressive Face
+    const headX = tx(leanShift * 0.92 + 2);
+    const headY = ty(shoulderY - 23);
+    const headW = (v.build === 'heavy' ? 19.5 : 17) * Math.min(sx, sy);
+    const headH = (v.build === 'heavy' ? 21 : 19.5) * Math.min(sx, sy);
+
+    // Muscular neck
+    g.fillStyle(skinShadow, 1);
+    g.lineStyle(2.2, outline, 1);
+    g.fillRect(headX - 8 * sx, headY + 10 * sy, 16 * sx, 16 * sy);
+
+    // Sculpted jaw & cranium polygon
+    g.fillStyle(skin, 1);
+    g.lineStyle(2.8, outline, 1);
+    g.beginPath();
+    g.moveTo(headX - dir * headW * 0.92, headY - headH * 0.55);
+    g.lineTo(headX + dir * headW * 0.85, headY - headH * 0.65);
+    g.lineTo(headX + dir * headW * 0.95, headY + headH * 0.08);
+    g.lineTo(headX + dir * headW * 0.55, headY + headH * 0.85);
+    g.lineTo(headX - dir * headW * 0.15, headY + headH * 0.94);
+    g.lineTo(headX - dir * headW * 0.82, headY + headH * 0.55);
+    g.closePath();
+    g.fillPath();
+
+    // Cheekbone / back-of-head cel shadow
+    g.fillStyle(skinShadow, 0.58);
+    g.beginPath();
+    g.moveTo(headX - dir * headW * 0.92, headY - headH * 0.55);
+    g.lineTo(headX - dir * headW * 0.05, headY - headH * 0.55);
+    g.lineTo(headX - dir * headW * 0.15, headY + headH * 0.94);
+    g.lineTo(headX - dir * headW * 0.82, headY + headH * 0.55);
+    g.closePath();
+    g.fillPath();
+
+    // Nose ridge highlight
+    g.lineStyle(2, skinRim, 0.7);
+    g.lineBetween(headX + dir * headW * 0.72, headY - 2, headX + dir * headW * 0.94, headY + 5);
+
+    // Head outline
+    g.lineStyle(2.8, outline, 1);
+    g.beginPath();
+    g.moveTo(headX - dir * headW * 0.92, headY - headH * 0.55);
+    g.lineTo(headX + dir * headW * 0.85, headY - headH * 0.65);
+    g.lineTo(headX + dir * headW * 0.95, headY + headH * 0.08);
+    g.lineTo(headX + dir * headW * 0.55, headY + headH * 0.85);
+    g.lineTo(headX - dir * headW * 0.15, headY + headH * 0.94);
+    g.lineTo(headX - dir * headW * 0.82, headY + headH * 0.55);
+    g.closePath();
+    g.strokePath();
+
+    // Ninja/assassin face mask OR expressive mouth
+    if (v.headgear === 'mask') {
+      g.fillStyle(secondary, 1);
+      g.lineStyle(2.2, outline, 1);
+      g.beginPath();
+      g.moveTo(headX - dir * headW * 0.84, headY + 2);
+      g.lineTo(headX + dir * headW * 0.96, headY + 2);
+      g.lineTo(headX + dir * headW * 0.55, headY + headH * 0.85);
+      g.lineTo(headX - dir * headW * 0.18, headY + headH * 0.94);
+      g.lineTo(headX - dir * headW * 0.78, headY + headH * 0.52);
+      g.closePath();
+      g.fillPath();
+      g.strokePath();
+      // Mask seam crease
+      g.lineStyle(1.4, accent, 0.55);
+      g.lineBetween(headX - dir * 6, headY + 7, headX + dir * 10, headY + 8);
+    } else if (pose.expression === 'shout' || pose.expression === 'hurt') {
+      g.fillStyle(0xffffff, 1);
+      g.lineStyle(1.8, outline, 1);
+      g.fillRect(headX + dir * 2, headY + 7, dir * 10, 5);
+      g.strokeRect(headX + dir * 2, headY + 7, dir * 10, 5);
+    } else {
+      g.lineStyle(2, outline, 1);
+      g.lineBetween(headX + dir * 3, headY + 9, headX + dir * 12, headY + 8);
+    }
+
+    // Layered Hair / Hood / Crest with specular rim
     g.fillStyle(hair, 1);
     g.lineStyle(2.5, outline, 1);
-    if (f.config.visual.hairStyle === 'spiky' || f.config.visual.hairStyle === 'flame_sweep') {
+    if (v.hairStyle === 'spiky' || v.hairStyle === 'flame_sweep') {
       g.beginPath();
-      g.moveTo(headX - dir * headR, headY);
-      g.lineTo(headX - dir * (headR + 8), headY - headR * 0.7);
-      g.lineTo(headX - dir * headR * 0.2, headY - headR * 1.45);
-      g.lineTo(headX + dir * headR * 0.4, headY - headR * 1.1);
-      g.lineTo(headX + dir * (headR + 5), headY - headR * 0.85);
-      g.lineTo(headX + dir * headR * 0.9, headY - headR * 0.2);
+      g.moveTo(headX - dir * headW, headY);
+      g.lineTo(headX - dir * (headW + 10), headY - headH * 0.72);
+      g.lineTo(headX - dir * headW * 0.35, headY - headH * 0.85);
+      g.lineTo(headX - dir * headW * 0.18, headY - headH * 1.55);
+      g.lineTo(headX + dir * headW * 0.32, headY - headH * 1.05);
+      g.lineTo(headX + dir * headW * 0.58, headY - headH * 1.42);
+      g.lineTo(headX + dir * (headW + 6), headY - headH * 0.65);
+      g.lineTo(headX + dir * headW * 0.72, headY - headH * 0.36);
       g.closePath();
       g.fillPath();
       g.strokePath();
-    } else if (f.config.visual.hairStyle === 'hood') {
+      g.lineStyle(2, hairRim, 0.75);
+      g.lineBetween(headX - dir * headW * 0.2, headY - headH * 1.35, headX + dir * headW * 0.25, headY - headH * 0.95);
+    } else if (v.hairStyle === 'hood') {
       g.fillStyle(primary, 1);
       g.beginPath();
-      g.arc(headX - dir * 2, headY - 2, headR + 4, Math.PI * 0.85, Math.PI * 2.15);
-      g.lineTo(headX - dir * (headR + 12), headY + headR * 0.5);
+      g.arc(headX - dir * 3, headY - 3, headW + 5, Math.PI * 0.82, Math.PI * 2.12);
+      g.lineTo(headX - dir * (headW + 15), headY + headH * 0.58);
       g.closePath();
       g.fillPath();
       g.strokePath();
-    } else if (f.config.visual.hairStyle === 'mohawk') {
-      g.fillRect(headX - 6, headY - headR * 1.6, 12, headR * 0.9);
-      g.strokeRect(headX - 6, headY - headR * 1.6, 12, headR * 0.9);
-    } else if (f.config.visual.hairStyle === 'topknot') {
-      g.fillCircle(headX, headY - headR * 0.4, headR * 0.85);
-      g.fillCircle(headX - dir * 4, headY - headR * 1.35, 8);
-      if (f.config.visual.headgear === 'kabuto_crest') {
-        g.lineStyle(3, accent, 1);
-        g.lineBetween(headX + dir * 4, headY - headR * 0.9, headX + dir * 18, headY - headR * 1.7);
-        g.lineBetween(headX + dir * 4, headY - headR * 0.9, headX - dir * 12, headY - headR * 1.6);
+      g.lineStyle(2, accent, 0.7);
+      g.lineBetween(headX + dir * 4, headY - headH * 1.15, headX + dir * headW * 0.95, headY - 4);
+    } else if (v.hairStyle === 'mohawk') {
+      g.beginPath();
+      g.moveTo(headX - 8, headY - headH * 0.6);
+      g.lineTo(headX - 6, headY - headH * 1.65);
+      g.lineTo(headX + 8, headY - headH * 1.55);
+      g.lineTo(headX + 10, headY - headH * 0.6);
+      g.closePath();
+      g.fillPath();
+      g.strokePath();
+    } else if (v.hairStyle === 'topknot') {
+      g.fillCircle(headX, headY - headH * 0.45, headW * 0.92);
+      g.strokeCircle(headX, headY - headH * 0.45, headW * 0.92);
+      g.fillCircle(headX - dir * 5, headY - headH * 1.38, 8.5);
+      g.strokeCircle(headX - dir * 5, headY - headH * 1.38, 8.5);
+      if (v.headgear === 'kabuto_crest') {
+        g.lineStyle(4, accent, 1);
+        g.lineBetween(headX + dir * 4, headY - headH * 0.85, headX + dir * 20, headY - headH * 1.85);
+        g.lineBetween(headX + dir * 4, headY - headH * 0.85, headX - dir * 13, headY - headH * 1.7);
       }
     } else {
       g.beginPath();
-      g.arc(headX, headY - 4, headR + 1, Math.PI, Math.PI * 2);
+      g.arc(headX, headY - 5, headW + 2, Math.PI, Math.PI * 2);
       g.closePath();
       g.fillPath();
       g.strokePath();
-      if (
-        f.config.visual.hairStyle === 'ponytail' ||
-        f.config.visual.hairStyle === 'high_ponytail'
-      ) {
-        g.fillEllipse(
-          headX - dir * (headR + 10),
-          headY - 2 + Math.sin(f.animTime * 8) * 4,
-          20,
-          10,
-        );
+      if (v.hairStyle === 'ponytail' || v.hairStyle === 'high_ponytail') {
+        g.fillEllipse(headX - dir * (headW + 12), headY - 2 + Math.sin(f.animTime * 8) * 5, 22, 10);
+        g.strokeEllipse(headX - dir * (headW + 12), headY - 2 + Math.sin(f.animTime * 8) * 5, 22, 10);
       }
     }
 
-    // Headband / wrap
-    if (f.config.visual.headgear === 'headband' || f.config.visual.headgear === 'wrap') {
+    // Headband / Muay Thai brow wrap
+    if (v.headgear === 'headband' || v.headgear === 'wrap') {
       g.fillStyle(secondary, 1);
       g.lineStyle(2, outline, 1);
-      g.fillRect(headX - headR, headY - headR * 0.55, headR * 2, 7);
-      g.strokeRect(headX - headR, headY - headR * 0.55, headR * 2, 7);
+      g.fillRect(headX - headW, headY - headH * 0.56, headW * 2, 7.5);
+      g.strokeRect(headX - headW, headY - headH * 0.56, headW * 2, 7.5);
     }
 
-    // Sharp determined eye
+    // Fierce angled eyebrow + crisp eye sclera & pupil
+    g.lineStyle(3, outline, 1);
+    g.lineBetween(headX + dir * 2, headY - 8, headX + dir * 13, headY - 5);
     g.fillStyle(f.config.id === 'shadow' ? accent : 0xffffff, 1);
-    g.fillRect(headX + dir * 5, headY - 4, dir * 6, 4);
+    g.fillRect(headX + dir * 4, headY - 5, dir * 8, 4.5);
+    if (f.config.id !== 'shadow') {
+      g.fillStyle(outline, 1);
+      g.fillRect(headX + dir * 9, headY - 4.5, dir * 3, 3.5);
+    }
 
-    // 6. Front Arm & Weapon
-    drawLimb(pose.frontShoulder.x, pose.frontShoulder.y, pose.frontElbow.x, pose.frontElbow.y, armThick, f.config.visual.build === 'stealth' || f.config.visual.build === 'armored' ? primary : skin);
-    drawLimb(pose.frontElbow.x, pose.frontElbow.y, pose.frontHand.x, pose.frontHand.y, armThick - 2, f.config.visual.weapon === 'gauntlets' ? secondary : skin);
+    // 6. Front Arm, Forearm Guards & Weapons
+    const frontArmColor = coveredArms ? primary : skin;
+    const frontArmShade = coveredArms ? primaryDark : skinShadow;
+    this.drawSculptedSegment(
+      g,
+      tx(pose.frontShoulder.x), ty(pose.frontShoulder.y),
+      tx(pose.frontElbow.x), ty(pose.frontElbow.y),
+      bicepR, bicepR * 0.85,
+      frontArmColor, frontArmShade, skinRim, outline,
+    );
+    this.drawSculptedSegment(
+      g,
+      tx(pose.frontElbow.x), ty(pose.frontElbow.y),
+      tx(pose.frontHand.x), ty(pose.frontHand.y),
+      forearmR, forearmR * 0.8,
+      v.weapon === 'gauntlets' ? secondary : frontArmColor,
+      v.weapon === 'gauntlets' ? secondaryDark : frontArmShade,
+      v.weapon === 'gauntlets' ? accent : skinRim,
+      outline,
+    );
 
-    if (f.config.visual.weapon === 'katana') {
+    if (v.weapon === 'katana') {
       const hx = tx(pose.frontHand.x);
       const hy = ty(pose.frontHand.y);
       const swingAngle =
         f.state === 'punch' || f.state === 'heavy_kick' || f.state === 'special'
           ? 0.08
-          : -0.75;
-      const bladeLen = 92 * sx;
+          : f.state === 'uppercut'
+            ? -1.22
+            : -0.75;
+      const bladeLen = 96 * sx;
       const ex = hx + Math.cos(swingAngle) * bladeLen * dir;
       const ey = hy + Math.sin(swingAngle) * bladeLen;
-      g.lineStyle(7, outline, 1);
+      g.lineStyle(8, outline, 1);
       g.lineBetween(hx, hy, ex, ey);
-      g.lineStyle(4, 0xf1f5f9, 1);
+      g.lineStyle(4.5, 0xf8fafc, 1);
       g.lineBetween(hx, hy, ex, ey);
+      g.lineStyle(2, accent, 0.75);
+      g.lineBetween(hx, hy, hx + (ex - hx) * 0.9, hy + (ey - hy) * 0.9);
       g.fillStyle(accent, 1);
-      g.fillCircle(hx, hy, 6);
-    } else if (f.config.visual.weapon === 'kunai') {
+      g.fillCircle(hx, hy, 6.5);
+    } else if (v.weapon === 'kunai') {
       const hx = tx(pose.frontHand.x);
       const hy = ty(pose.frontHand.y);
-      g.lineStyle(4, 0xe2e8f0, 1);
-      g.lineBetween(hx, hy, hx + dir * 24, hy + 2);
+      g.lineStyle(4.5, 0xe2e8f0, 1);
+      g.lineBetween(hx, hy, hx + dir * 28, hy + 2);
+      g.fillStyle(accent, 1);
+      g.fillCircle(hx - dir * 3, hy, 3.5);
     }
 
-    // Fist / Gauntlet
-    g.fillStyle(outline, 1);
-    g.fillCircle(tx(pose.frontHand.x), ty(pose.frontHand.y), armThick * 0.62);
-    g.fillStyle(f.config.visual.weapon === 'gauntlets' ? accent : skin, 1);
-    g.fillCircle(tx(pose.frontHand.x), ty(pose.frontHand.y), armThick * 0.45);
+    // Sculpted fist / studded gauntlet
+    g.fillStyle(v.weapon === 'gauntlets' ? accent : skin, 1);
+    g.lineStyle(2.6, outline, 1);
+    g.fillCircle(tx(pose.frontHand.x), ty(pose.frontHand.y), forearmR * 0.92);
+    g.strokeCircle(tx(pose.frontHand.x), ty(pose.frontHand.y), forearmR * 0.92);
+    if (v.weapon === 'gauntlets') {
+      g.fillStyle(0xffffff, 0.75);
+      g.fillCircle(tx(pose.frontHand.x + 3), ty(pose.frontHand.y - 3), 2.8);
+    }
 
-    // 7. Dynamic strike smear arcs for juicy 90s impact readability
+    // 7. Dynamic Strike Smear Arcs (including Uppercut rising pillar & Sweep floor crescent)
     if (pose.slashArc) {
-      const cx = tx(52);
-      const cy = ty(-114);
-      const arcR = pose.slashArc.kind === 'special' ? 92 : pose.slashArc.kind === 'heavy' ? 78 : 56;
       const arcColor = pose.slashArc.kind === 'katana' ? 0xf8fafc : aura;
-      g.lineStyle(pose.slashArc.kind === 'special' ? 14 : 9, arcColor, pose.slashArc.alpha * 0.85);
-      g.beginPath();
-      const start = dir === 1 ? -Math.PI * 0.48 : Math.PI * 0.52;
-      const end = dir === 1 ? Math.PI * 0.36 : Math.PI * 1.48;
-      g.arc(cx, cy, arcR, start, end, dir === -1);
-      g.strokePath();
+      if (pose.slashArc.kind === 'uppercut') {
+        const cx = tx(34);
+        const cy = ty(-150);
+        g.lineStyle(18, aura, 0.75);
+        g.beginPath();
+        g.arc(cx, cy, 88, dir === 1 ? -Math.PI * 0.65 : Math.PI * 0.35, dir === 1 ? Math.PI * 0.3 : Math.PI * 1.25, dir === -1);
+        g.strokePath();
+        g.lineStyle(5, 0xffffff, 0.95);
+        g.beginPath();
+        g.arc(cx + dir * 4, cy, 92, dir === 1 ? -Math.PI * 0.65 : Math.PI * 0.35, dir === 1 ? Math.PI * 0.3 : Math.PI * 1.25, dir === -1);
+        g.strokePath();
+      } else if (pose.slashArc.kind === 'sweep') {
+        const cx = tx(72);
+        const cy = ty(-18);
+        g.lineStyle(13, aura, 0.78);
+        g.strokeEllipse(cx, cy, 108, 22);
+        g.lineStyle(4, 0xffffff, 0.92);
+        g.strokeEllipse(cx, cy, 96, 14);
+      } else {
+        const cx = tx(54);
+        const cy = ty(-114);
+        const arcR = pose.slashArc.kind === 'special' ? 96 : pose.slashArc.kind === 'heavy' ? 80 : 58;
+        g.lineStyle(pose.slashArc.kind === 'special' ? 14 : 9, arcColor, pose.slashArc.alpha * 0.85);
+        g.beginPath();
+        const start = dir === 1 ? -Math.PI * 0.48 : Math.PI * 0.52;
+        const end = dir === 1 ? Math.PI * 0.36 : Math.PI * 1.48;
+        g.arc(cx, cy, arcR, start, end, dir === -1);
+        g.strokePath();
 
-      g.lineStyle(3, 0xffffff, pose.slashArc.alpha);
-      g.beginPath();
-      g.arc(cx, cy, arcR + 4, start, end, dir === -1);
-      g.strokePath();
+        g.lineStyle(3.2, 0xffffff, pose.slashArc.alpha);
+        g.beginPath();
+        g.arc(cx, cy, arcR + 4, start, end, dir === -1);
+        g.strokePath();
+      }
     }
 
-    // 8. Guard shield visual cue
+    // 8. Guard Shield Visual Cue
     if (pose.blockShield) {
-      const bx = tx(44);
+      const bx = tx(46);
       const by = ty(-112);
       g.fillStyle(0x38bdf8, 0.24);
-      g.fillEllipse(bx, by, 34, 118);
+      g.fillEllipse(bx, by, 34, 122);
       g.lineStyle(3.5, 0xe0f2fe, 0.88);
-      g.strokeEllipse(bx, by, 34, 118);
+      g.strokeEllipse(bx, by, 34, 122);
     }
 
-    // Optional P1/P2 overhead tag during active play
+    // Optional P1/P2 overhead tag in Versus mode
     if (showTag) {
       this.labelText
         .setText(f.player === 1 ? 'P1' : 'P2')
-        .setPosition(f.x, f.y - 208 * f.config.heightScale)
+        .setPosition(f.x, f.y - 216 * f.config.heightScale)
         .setColor(f.player === 1 ? '#fde047' : '#7dd3fc')
         .setVisible(true);
     } else {

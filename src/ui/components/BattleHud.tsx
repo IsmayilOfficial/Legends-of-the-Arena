@@ -1,7 +1,9 @@
-import { Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { getFighterById } from '../../data/characters/roster';
 import type { HudSnapshot, TrainingStats } from '../../game/types';
 import { FighterPortrait } from './FighterPortrait';
+import { MoveListPanel } from './MoveListPanel';
 
 interface BattleHudProps {
   hud: HudSnapshot;
@@ -20,6 +22,7 @@ export function BattleHud({
   onChangeDummyBehavior,
   onResetTraining,
 }: BattleHudProps) {
+  const [showMoves, setShowMoves] = useState(false);
   const p1Pct = Math.max(0, Math.min(100, (hud.p1.hp / hud.p1.maxHp) * 100));
   const p1TrailPct = Math.max(p1Pct, Math.min(100, (hud.p1.displayHp / hud.p1.maxHp) * 100));
   const p2Pct = Math.max(0, Math.min(100, (hud.p2.hp / hud.p2.maxHp) * 100));
@@ -315,10 +318,23 @@ export function BattleHud({
               <RotateCcw className="h-3 w-3" />
               Reset
             </button>
+            <button
+              type="button"
+              onClick={() => setShowMoves(true)}
+              title="Open move list"
+              className="flex items-center gap-1 border border-cyan-500/70 bg-stone-900 px-2 py-1 text-[11px] font-semibold text-cyan-200 hover:border-cyan-300 cursor-pointer"
+            >
+              <BookOpen className="h-3 w-3" />
+              Moves
+            </button>
           </div>
         </div>
       ) : (
         <div className="h-2" />
+      )}
+
+      {showMoves && (
+        <MoveListPanel fighterId={hud.p1.id} onClose={() => setShowMoves(false)} />
       )}
     </div>
   );

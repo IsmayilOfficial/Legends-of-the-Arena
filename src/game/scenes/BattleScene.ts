@@ -315,9 +315,16 @@ export class BattleScene extends Phaser.Scene {
         onLand: (f: FighterEntity) => {
           this.effects.spawnDustPuff(f.x, f.groundY, 8);
         },
-        onAttackStart: (_f: FighterEntity, kind: string) => {
+        onAttackStart: (f: FighterEntity, kind: string) => {
           if (kind === 'special') {
             arcadeAudio.playSpecial();
+          } else if (kind === 'uppercut') {
+            arcadeAudio.playSwing(true);
+            this.effects.spawnDustPuff(f.x, f.groundY, 9);
+            this.effects.shake(0.005, 80);
+          } else if (kind === 'sweep') {
+            arcadeAudio.playSwing(true);
+            this.effects.spawnDustPuff(f.x + f.facing * 24, f.groundY, 10);
           } else {
             arcadeAudio.playSwing(kind === 'heavy_kick');
           }

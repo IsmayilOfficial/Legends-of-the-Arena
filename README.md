@@ -62,8 +62,10 @@
 | <img src="docs/media/01_main_menu.png" alt="Main Menu" width="100%" /> | <img src="docs/media/02_character_select.png" alt="Character Select Screen" width="100%" /> |
 | **Stage Select (5 Arenas)** | **Live Battle — Waterfall Forest** |
 | <img src="docs/media/03_stage_select.png" alt="Stage Select Screen" width="100%" /> | <img src="docs/media/04_battle_waterfall.png" alt="Live combat in Waterfall Forest" width="100%" /> |
-| **Training Mode & Hitbox Debug — Ancient Temple** | **Settings & Mobile Controls** |
-| <img src="docs/media/07_training_hitboxes.png" alt="Training Mode with hurtboxes in Ancient Temple" width="100%" /> | <img src="docs/media/06_settings.png" alt="Settings screen" width="100%" /> |
+| **Training Mode — Ancient Temple (Ryuzen)** | **In-Game Move List Panel** |
+| <img src="docs/media/07_training_hitboxes.png" alt="Ryuzen training in Ancient Temple" width="100%" /> | <img src="docs/media/08_move_list.png" alt="In-game fighter move list panel" width="100%" /> |
+| **Settings & Mobile Controls** | |
+| <img src="docs/media/06_settings.png" alt="Settings screen" width="100%" /> | |
 
 ---
 
@@ -264,6 +266,8 @@ Every portrait in `FighterPortrait.tsx` pulls directly from the exact same `Figh
 | Punch | `J` / `F` / `Z` | `F` / `G` | `P` Button |
 | Light Kick | `K` / `G` / `X` | `H` | `K` Button |
 | Heavy Kick | `L` / `H` / `C` | `T` | `HK` Button |
+| Anti-Air Uppercut | `S + J` *(Down + Punch)* | `S + F` | `↓ + P` |
+| Crouching Sweep | `S + L` *(Down + Heavy Kick)* | `S + T` | `↓ + HK` |
 | Block | `Shift` / `I` / `Space` | `Shift` / `R` | `BLK` Button |
 | Special Attack | `U` / `E` / `Enter` | `E` / `Y` | `SP` Button (glows when ready) |
 | Pause | `Esc` | `Esc` | Top-right Pause icon |

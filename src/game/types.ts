@@ -38,6 +38,8 @@ export type FighterPoseState =
   | 'punch'
   | 'light_kick'
   | 'heavy_kick'
+  | 'uppercut'
+  | 'sweep'
   | 'block'
   | 'hitstun'
   | 'knockdown'
@@ -45,7 +47,13 @@ export type FighterPoseState =
   | 'victory'
   | 'defeat';
 
-export type AttackKind = 'punch' | 'light_kick' | 'heavy_kick' | 'special';
+export type AttackKind =
+  | 'punch'
+  | 'light_kick'
+  | 'heavy_kick'
+  | 'uppercut'
+  | 'sweep'
+  | 'special';
 
 export type SpecialKind =
   | 'energy_wave'      // Kairo: glowing dragon-palm ki wave

@@ -529,6 +529,7 @@ export default function App() {
 
           {paused && !result && (
             <PauseModal
+              fighterId={save.selectedP1}
               onResume={handlePauseToggle}
               onRestart={handleRestartMatch}
               onOpenSettings={() => {

@@ -1,4 +1,9 @@
+import { useState } from 'react';
+import type { FighterId } from '../../game/types';
+import { MoveListPanel } from '../components/MoveListPanel';
+
 interface PauseModalProps {
+  fighterId: FighterId;
   onResume: () => void;
   onRestart: () => void;
   onOpenSettings: () => void;
@@ -6,11 +11,18 @@ interface PauseModalProps {
 }
 
 export function PauseModal({
+  fighterId,
   onResume,
   onRestart,
   onOpenSettings,
   onQuitToMenu,
 }: PauseModalProps) {
+  const [showMoves, setShowMoves] = useState(false);
+
+  if (showMoves) {
+    return <MoveListPanel fighterId={fighterId} onClose={() => setShowMoves(false)} />;
+  }
+
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
       <div className="w-full max-w-sm border-2 border-amber-400/80 bg-[#141019] p-6 text-center shadow-2xl">
@@ -24,6 +36,13 @@ export function PauseModal({
             className="font-display bg-amber-400 px-6 py-2.5 text-2xl font-extrabold italic tracking-wider text-stone-950 hover:bg-amber-300 transition-colors cursor-pointer"
           >
             RESUME
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMoves(true)}
+            className="font-display border border-cyan-500/70 bg-stone-900 px-6 py-2.5 text-xl font-bold italic tracking-wider text-cyan-200 hover:border-cyan-300 transition-colors cursor-pointer"
+          >
+            MOVE LIST
           </button>
           <button
             type="button"

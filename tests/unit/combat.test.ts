@@ -88,6 +88,48 @@ describe('Combat State Machine & Physics', () => {
     expect(events[0].attacker.player).toBe(1);
     expect(p1.attackHasHit).toBe(true);
   });
+
+  it('triggers anti-air uppercut on down+punch and launches defender upward', () => {
+    const p1 = createFighterEntity(1, getFighterById('kairo'), 400, 618, 1);
+    const p2 = createFighterEntity(2, getFighterById('akira'), 470, 618, -1);
+
+    const upperInput = createEmptyInput();
+    upperInput.down = true;
+    upperInput.punchPressed = true;
+    upperInput.punch = true;
+
+    stepFighterState(p1, upperInput, p2.x, 0.016, true);
+    expect(p1.state).toBe('uppercut');
+    expect(p1.activeAttack).toBe('uppercut');
+    expect(p1.vy).toBeLessThan(0);
+
+    const evt = applyHitToDefender(p1, p2, createEmptyInput(), 'uppercut', 450, 480);
+    expect(evt.blocked).toBe(false);
+    expect(p2.vy).toBeLessThan(-400);
+    expect(p2.state).toBe('knockdown');
+  });
+
+  it('triggers crouching sweep on down+heavy kick and hits through standing back-block', () => {
+    const p1 = createFighterEntity(1, getFighterById('maya'), 400, 618, 1);
+    const p2 = createFighterEntity(2, getFighterById('bruno'), 485, 618, -1);
+
+    const sweepInput = createEmptyInput();
+    sweepInput.down = true;
+    sweepInput.heavyKickPressed = true;
+    sweepInput.heavyKick = true;
+
+    stepFighterState(p1, sweepInput, p2.x, 0.016, true);
+    expect(p1.state).toBe('sweep');
+    expect(p1.activeAttack).toBe('sweep');
+    expect(getFighterHurtbox(p1).height).toBeLessThan(130);
+
+    // Standing back-block does NOT stop a low sweep
+    const standingBack = createEmptyInput();
+    standingBack.right = true; // Bruno faces left, so right = holding back
+    const evt = applyHitToDefender(p1, p2, standingBack, 'sweep', 475, 595);
+    expect(evt.blocked).toBe(false);
+    expect(p2.state).toBe('knockdown');
+  });
 });
 
 describe('AI Opponent & Save Sanitization', () => {

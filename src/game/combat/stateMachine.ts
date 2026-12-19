@@ -129,6 +129,8 @@ export function isAttackState(state: FighterPoseState): boolean {
     state === 'punch' ||
     state === 'light_kick' ||
     state === 'heavy_kick' ||
+    state === 'uppercut' ||
+    state === 'sweep' ||
     state === 'special'
   );
 }
@@ -155,8 +157,18 @@ export function canCancelNormalCombo(f: FighterEntity, next: AttackKind): boolea
   if (!f.attackHasHit || !f.activeAttack) return false;
   const data = ATTACK_FRAME_DATA[f.activeAttack];
   if (f.stateTimer < data.startup + data.active * 0.5) return false;
-  if (f.activeAttack === 'punch' && (next === 'light_kick' || next === 'heavy_kick')) return true;
-  if (f.activeAttack === 'light_kick' && next === 'heavy_kick') return true;
+  if (
+    f.activeAttack === 'punch' &&
+    (next === 'light_kick' || next === 'heavy_kick' || next === 'uppercut' || next === 'sweep')
+  ) {
+    return true;
+  }
+  if (
+    f.activeAttack === 'light_kick' &&
+    (next === 'heavy_kick' || next === 'uppercut' || next === 'sweep')
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -211,6 +223,12 @@ export function stepFighterState(
   if (combatEnabled) {
     if (input.specialPressed) {
       f.bufferedAttack = 'special';
+      f.bufferedTimer = INPUT_BUFFER_WINDOW;
+    } else if (input.heavyKickPressed && input.down && f.grounded) {
+      f.bufferedAttack = 'sweep';
+      f.bufferedTimer = INPUT_BUFFER_WINDOW;
+    } else if (input.punchPressed && input.down && f.grounded) {
+      f.bufferedAttack = 'uppercut';
       f.bufferedTimer = INPUT_BUFFER_WINDOW;
     } else if (input.heavyKickPressed) {
       f.bufferedAttack = 'heavy_kick';
@@ -423,9 +441,14 @@ function startAttack(
     f.energy = Math.max(0, f.energy - f.config.specialCost);
     f.squashX = 1.12;
     f.squashY = 0.92;
-  } else if (kind === 'heavy_kick') {
-    f.squashX = 1.09;
-    f.squashY = 0.94;
+  } else if (kind === 'heavy_kick' || kind === 'sweep') {
+    f.squashX = 1.11;
+    f.squashY = 0.91;
+  } else if (kind === 'uppercut') {
+    f.squashX = 0.86;
+    f.squashY = 1.18;
+    // Slight invulnerable anti-air frames at launch
+    f.invulnerableTimer = 0.09;
   }
 
   f.activeAttack = kind;
@@ -440,6 +463,12 @@ function startAttack(
     if (kind === 'punch') f.vx = f.facing * 75;
     if (kind === 'light_kick') f.vx = f.facing * 105;
     if (kind === 'heavy_kick') f.vx = f.facing * 185;
+    if (kind === 'sweep') f.vx = f.facing * 245;
+    if (kind === 'uppercut') {
+      f.vx = f.facing * 145;
+      f.vy = -510;
+      f.grounded = false;
+    }
     if (kind === 'special') {
       f.vx =
         f.config.specialKind === 'bear_lariat' ||
