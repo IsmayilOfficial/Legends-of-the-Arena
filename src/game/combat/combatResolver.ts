@@ -321,7 +321,11 @@ export function resolveMeleeExchange(
         p1.activeAttack,
         hitX,
         hitY,
-        p1.activeAttack === 'special' ? p1.config.specialName : undefined,
+        p1.activeAttack === 'ex_special'
+          ? `EX ${p1.config.specialName}`
+          : p1.activeAttack === 'special'
+            ? p1.config.specialName
+            : undefined,
       ),
     );
   }
@@ -338,7 +342,11 @@ export function resolveMeleeExchange(
         p2.activeAttack,
         hitX,
         hitY,
-        p2.activeAttack === 'special' ? p2.config.specialName : undefined,
+        p2.activeAttack === 'ex_special'
+          ? `EX ${p2.config.specialName}`
+          : p2.activeAttack === 'special'
+            ? p2.config.specialName
+            : undefined,
       ),
     );
   }

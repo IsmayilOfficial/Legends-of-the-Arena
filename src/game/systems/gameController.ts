@@ -57,6 +57,10 @@ export class ArenaGameController {
     this.getBattleScene()?.resetTrainingPositions();
   }
 
+  public selectTrialByOffset(offset: number): void {
+    this.getBattleScene()?.selectTrialByOffset(offset);
+  }
+
   public skipVersusIntro(): void {
     this.getBattleScene()?.skipVersusIntro();
   }

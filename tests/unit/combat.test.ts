@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, evaluateNewAchievements } from '../../src/data/achievements';
+import { COMBO_TRIALS, getTrialsForFighter } from '../../src/data/comboTrials';
 import { FIGHTER_ENDINGS } from '../../src/data/characters/endings';
 import { FIGHTER_ROSTER, getFighterById } from '../../src/data/characters/roster';
 import { getIntroBanter, getVictoryQuote } from '../../src/data/characters/quotes';
+import { arcadeAnnouncer } from '../../src/game/audio/announcer';
 import {
   ARENA_RIGHT,
   ATTACK_FRAME_DATA,
+  EX_SPECIAL_COST,
   GUARD_CRUSH_STUN,
   GUARD_DAMAGE,
   MAX_GUARD,
@@ -535,5 +538,75 @@ describe('AI Opponent & Save Sanitization', () => {
     expect(clean.tournamentVictories).toBe(3);
     expect(clean.unlockedAchievements).toEqual(['first_victory', 'parry_master']);
     expect(clean.settings.keyBindingsP1).toEqual({ punch: 'KeyJ' });
+  });
+
+  it('triggers EX Special on Forward+Special at 50 SP with bonus damage, invulnerability, and callback', () => {
+    const p1 = createFighterEntity(1, getFighterById('kairo'), 400, 618, 1);
+    const p2 = createFighterEntity(2, getFighterById('akira'), 480, 618, -1);
+
+    const exInput = createEmptyInput();
+    exInput.right = true;
+    exInput.special = true;
+    exInput.specialPressed = true;
+
+    // Below 50 SP: falls back to regular special (not ex_special)
+    p1.energy = EX_SPECIAL_COST - 1;
+    stepFighterState(p1, exInput, p2.x, 0.016, true);
+    expect(p1.activeAttack).toBe('special');
+
+    // Reset and test at 50 SP
+    const exFighter = createFighterEntity(1, getFighterById('kairo'), 400, 618, 1);
+    exFighter.energy = EX_SPECIAL_COST;
+    let exTriggered = false;
+    stepFighterState(exFighter, exInput, p2.x, 0.016, true, {
+      onExSpecialTrigger: () => {
+        exTriggered = true;
+      },
+    });
+    expect(exFighter.activeAttack).toBe('ex_special');
+    expect(exFighter.state).toBe('special');
+    expect(exFighter.energy).toBe(0);
+    expect(exFighter.invulnerableTimer).toBeGreaterThan(0);
+
+    stepFighterState(exFighter, createEmptyInput(), p2.x, ATTACK_FRAME_DATA.ex_special.startup + 0.02, true, {
+      onExSpecialTrigger: () => {
+        exTriggered = true;
+      },
+    });
+    expect(exTriggered).toBe(true);
+    expect(ATTACK_FRAME_DATA.ex_special.damage).toBeGreaterThan(ATTACK_FRAME_DATA.special.damage);
+    expect(GUARD_DAMAGE.ex_special).toBeGreaterThan(GUARD_DAMAGE.special);
+  });
+
+  it('defines 3 valid unique Combo Trials for every fighter (24 total)', () => {
+    expect(COMBO_TRIALS).toHaveLength(24);
+    const ids = new Set<string>();
+    for (const fighter of FIGHTER_ROSTER) {
+      const trials = getTrialsForFighter(fighter.id);
+      expect(trials).toHaveLength(3);
+      for (const trial of trials) {
+        expect(ids.has(trial.id)).toBe(false);
+        ids.add(trial.id);
+        expect(trial.steps.length).toBeGreaterThanOrEqual(2);
+        for (const step of trial.steps) {
+          expect(ATTACK_FRAME_DATA[step.attack]).toBeDefined();
+          expect(step.inputHint.length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('safely executes Web Speech announcer calls in headless mode and sanitizes new save fields', () => {
+    arcadeAnnouncer.configure(0.8, false, true);
+    expect(() => arcadeAnnouncer.announceRound(1, false)).not.toThrow();
+    expect(() => arcadeAnnouncer.announceKo(true)).not.toThrow();
+    expect(() => arcadeAnnouncer.announceCallout('trial_clear')).not.toThrow();
+
+    const clean = sanitizeSaveData({
+      completedTrials: ['kairo_1', 99, 'kairo_1', 'bruno_2'],
+      settings: { announcerEnabled: false },
+    });
+    expect(clean.completedTrials).toEqual(['kairo_1', 'bruno_2']);
+    expect(clean.settings.announcerEnabled).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ export interface ActiveProjectile {
   age: number;
   maxAge: number;
   isSuper?: boolean;
+  isEx?: boolean;
 }
 
 export class ProjectileSystem {
@@ -52,7 +53,7 @@ export class ProjectileSystem {
     this.graphics.destroy();
   }
 
-  public spawnFromFighter(f: FighterEntity, isSuper = false): void {
+  public spawnFromFighter(f: FighterEntity, isSuper = false, isEx = false): void {
     const slot = this.pool.find((p) => !p.active);
     if (!slot) return;
 
@@ -69,15 +70,29 @@ export class ProjectileSystem {
     slot.active = true;
     slot.ownerPlayer = f.player;
     slot.kind = kind;
-    slot.label = isSuper ? f.config.superName : f.config.specialName;
-    slot.x = f.x + f.facing * (isSuper ? 86 : 72);
-    slot.y = kind === 'ground_quake' ? f.groundY - (isSuper ? 38 : 22) : f.y - 108 * f.config.heightScale;
-    slot.vx = f.facing * (isSuper ? baseSpeed * 1.15 : baseSpeed);
-    slot.radius = (kind === 'ground_quake' ? 34 : kind === 'shuriken_dash' ? 20 : 30) * (isSuper ? 1.65 : 1);
-    slot.color = isSuper ? 0xfbbf24 : parseInt(f.config.palette.aura.replace('#', ''), 16);
+    slot.label = isSuper
+      ? f.config.superName
+      : isEx
+        ? `EX ${f.config.specialName}`
+        : f.config.specialName;
+    slot.x = f.x + f.facing * (isSuper ? 86 : isEx ? 78 : 72);
+    slot.y =
+      kind === 'ground_quake'
+        ? f.groundY - (isSuper ? 38 : isEx ? 30 : 22)
+        : f.y - 108 * f.config.heightScale;
+    slot.vx = f.facing * (isSuper ? baseSpeed * 1.15 : isEx ? baseSpeed * 1.28 : baseSpeed);
+    slot.radius =
+      (kind === 'ground_quake' ? 34 : kind === 'shuriken_dash' ? 20 : 30) *
+      (isSuper ? 1.65 : isEx ? 1.28 : 1);
+    slot.color = isSuper
+      ? 0xfbbf24
+      : isEx
+        ? 0xfde047
+        : parseInt(f.config.palette.aura.replace('#', ''), 16);
     slot.age = 0;
     slot.maxAge = 2.2;
     slot.isSuper = isSuper;
+    slot.isEx = isEx;
   }
 
   public update(
@@ -119,11 +134,11 @@ export class ProjectileSystem {
             attacker,
             defender,
             defenderInput,
-            proj.isSuper ? 'super' : 'special',
+            proj.isSuper ? 'super' : proj.isEx ? 'ex_special' : 'special',
             proj.x,
             proj.y,
             proj.label,
-            proj.isSuper ? 0.95 : 0.9,
+            proj.isSuper ? 0.95 : proj.isEx ? 0.98 : 0.9,
           ),
         );
         proj.active = false;

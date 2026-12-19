@@ -15,7 +15,13 @@ export type StageId =
   | 'mountain_dojo'
   | 'underground_arena';
 
-export type GameMode = 'arcade' | 'versus' | 'training' | 'survival' | 'tournament';
+export type GameMode =
+  | 'arcade'
+  | 'versus'
+  | 'training'
+  | 'survival'
+  | 'tournament'
+  | 'combo_trials';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
@@ -25,6 +31,7 @@ export type AppScreen =
   | 'character_select'
   | 'stage_select'
   | 'tournament_bracket'
+  | 'combo_trials'
   | 'battle'
   | 'settings'
   | 'high_scores';
@@ -60,6 +67,7 @@ export type AttackKind =
   | 'sweep'
   | 'throw'
   | 'special'
+  | 'ex_special'
   | 'super';
 
 export type SpecialKind =
@@ -191,6 +199,26 @@ export interface TrainingStats {
   inputHistory?: InputHistoryEntry[];
 }
 
+export interface TrialStepSnapshot {
+  attack: AttackKind;
+  label: string;
+  inputHint: string;
+  completed: boolean;
+}
+
+export interface ActiveTrialSnapshot {
+  id: string;
+  fighterId: FighterId;
+  title: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  steps: TrialStepSnapshot[];
+  currentStepIndex: number;
+  cleared: boolean;
+  alreadySaved: boolean;
+  trialIndex: number;
+  totalForFighter: number;
+}
+
 export interface HudSnapshot {
   mode: GameMode;
   difficulty: Difficulty;
@@ -210,6 +238,7 @@ export interface HudSnapshot {
   p1: FighterSnapshot;
   p2: FighterSnapshot;
   training?: TrainingStats;
+  activeTrial?: ActiveTrialSnapshot;
   versusBanter?: {
     p1Line: string;
     p2Line: string;
@@ -275,6 +304,7 @@ export interface GameSettings {
   roundsToWin: 1 | 2 | 3;
   survivalHealRatio: number;   // 0..1
   showHitboxes: boolean;
+  announcerEnabled: boolean;
   keyBindingsP1?: Partial<PlayerKeyBindings>;
 }
 
@@ -287,6 +317,7 @@ export interface SaveData {
   arcadeVictories: number;
   tournamentVictories: number;
   unlockedAchievements: string[];
+  completedTrials: string[];
   totalWins: number;
   totalLosses: number;
   bestSurvivalStreak: number;

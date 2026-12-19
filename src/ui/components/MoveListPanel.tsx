@@ -63,6 +63,13 @@ export function MoveListPanel({ fighterId, onClose }: MoveListPanelProps) {
       note: `Costs ${fighter.specialCost} SP · cancels from any landed normal`,
     },
     {
+      name: `EX ${fighter.specialName}`,
+      input: '→ + U  (Forward + Special)',
+      touch: '→ + SP',
+      data: ATTACK_FRAME_DATA.ex_special,
+      note: 'Costs 50 SP · faster startup, brief invulnerability, gold afterimages & bonus damage',
+    },
+    {
       name: `SUPER: ${fighter.superName}`,
       input: 'B  (or S + U)',
       touch: 'MAX',

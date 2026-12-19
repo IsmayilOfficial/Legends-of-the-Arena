@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { BookOpen, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { getFighterById } from '../../data/characters/roster';
+import { EX_SPECIAL_COST } from '../../game/config/constants';
 import type { HudSnapshot, TrainingStats } from '../../game/types';
 import { FighterPortrait } from './FighterPortrait';
 import { MoveListPanel } from './MoveListPanel';
@@ -13,6 +14,8 @@ interface BattleHudProps {
   onPause: () => void;
   onChangeDummyBehavior: (b: TrainingStats['dummyBehavior']) => void;
   onResetTraining: () => void;
+  onSelectTrialOffset?: (offset: number) => void;
+  onExitToTrials?: () => void;
   onSkipVersusIntro?: () => void;
 }
 
@@ -23,6 +26,8 @@ export function BattleHud({
   onPause,
   onChangeDummyBehavior,
   onResetTraining,
+  onSelectTrialOffset,
+  onExitToTrials,
   onSkipVersusIntro,
 }: BattleHudProps) {
   const [showMoves, setShowMoves] = useState(false);
@@ -40,10 +45,13 @@ export function BattleHud({
   const p2Cfg = getFighterById(hud.p2.id);
   const p1SpecialReady = hud.p1.energy >= p1Cfg.specialCost;
   const p2SpecialReady = hud.p2.energy >= p2Cfg.specialCost;
+  const p1ExReady = hud.p1.energy >= EX_SPECIAL_COST;
+  const p2ExReady = hud.p2.energy >= EX_SPECIAL_COST;
   const p1SuperReady = hud.p1.energy >= hud.p1.maxEnergy;
   const p2SuperReady = hud.p2.energy >= hud.p2.maxEnergy;
 
-  const isTimerLow = hud.mode !== 'training' && hud.timer <= 10;
+  const isPractice = hud.mode === 'training' || hud.mode === 'combo_trials';
+  const isTimerLow = !isPractice && hud.timer <= 10;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
@@ -104,9 +112,11 @@ export function BattleHud({
                     className={`h-full ${
                       p1SuperReady
                         ? 'bg-gradient-to-r from-amber-400 via-yellow-200 to-orange-400'
-                        : p1SpecialReady
-                          ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300'
-                          : 'bg-sky-700'
+                        : p1ExReady
+                          ? 'bg-gradient-to-r from-sky-400 via-amber-300 to-yellow-200'
+                          : p1SpecialReady
+                            ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300'
+                            : 'bg-sky-700'
                     }`}
                     style={{ width: `${p1EnergyPct}%` }}
                   />
@@ -115,12 +125,20 @@ export function BattleHud({
                   className={`font-display text-xs font-bold tracking-wider whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
                     p1SuperReady
                       ? 'text-amber-300'
-                      : p1SpecialReady
-                        ? 'text-cyan-300'
-                        : 'text-stone-300'
+                      : p1ExReady
+                        ? 'text-yellow-200'
+                        : p1SpecialReady
+                          ? 'text-cyan-300'
+                          : 'text-stone-300'
                   }`}
                 >
-                  {p1SuperReady ? 'SUPER MAX' : p1SpecialReady ? 'SP READY' : 'SP'}
+                  {p1SuperReady
+                    ? 'SUPER MAX'
+                    : p1ExReady
+                      ? 'EX READY'
+                      : p1SpecialReady
+                        ? 'SP READY'
+                        : 'SP'}
                 </span>
               </div>
               {/* Compact Guard Gauge */}
@@ -150,18 +168,20 @@ export function BattleHud({
                   isTimerLow ? 'text-red-400' : 'text-amber-200'
                 }`}
               >
-                {hud.mode === 'training' ? '∞' : String(hud.timer).padStart(2, '0')}
+                {isPractice ? '∞' : String(hud.timer).padStart(2, '0')}
               </div>
             </div>
             <div className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-stone-200 sm:text-xs whitespace-nowrap">
-              <span>R{hud.roundNumber}</span>
+              <span>{hud.mode === 'combo_trials' ? 'TRIAL' : `R${hud.roundNumber}`}</span>
               <span aria-hidden="true" className="text-stone-500">·</span>
               <span>
                 {hud.mode === 'arcade'
                   ? `STAGE ${hud.arcadeStageIndex + 1}/${hud.arcadeTotalStages}`
                   : hud.mode === 'survival'
                     ? `WIN ${hud.survivalWins}`
-                    : hud.mode.toUpperCase()}
+                    : hud.mode === 'combo_trials' && hud.activeTrial
+                      ? `${hud.activeTrial.trialIndex + 1}/${hud.activeTrial.totalForFighter}`
+                      : hud.mode.toUpperCase()}
               </span>
             </div>
           </div>
@@ -231,9 +251,11 @@ export function BattleHud({
                     className={`ml-auto h-full ${
                       p2SuperReady
                         ? 'bg-gradient-to-l from-amber-400 via-yellow-200 to-orange-400'
-                        : p2SpecialReady
-                          ? 'bg-gradient-to-l from-sky-400 via-cyan-300 to-amber-300'
-                          : 'bg-sky-700'
+                        : p2ExReady
+                          ? 'bg-gradient-to-l from-sky-400 via-amber-300 to-yellow-200'
+                          : p2SpecialReady
+                            ? 'bg-gradient-to-l from-sky-400 via-cyan-300 to-amber-300'
+                            : 'bg-sky-700'
                     }`}
                     style={{ width: `${p2EnergyPct}%` }}
                   />
@@ -242,12 +264,20 @@ export function BattleHud({
                   className={`font-display text-xs font-bold tracking-wider whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
                     p2SuperReady
                       ? 'text-amber-300'
-                      : p2SpecialReady
-                        ? 'text-cyan-300'
-                        : 'text-stone-300'
+                      : p2ExReady
+                        ? 'text-yellow-200'
+                        : p2SpecialReady
+                          ? 'text-cyan-300'
+                          : 'text-stone-300'
                   }`}
                 >
-                  {p2SuperReady ? 'SUPER MAX' : p2SpecialReady ? 'SP READY' : 'SP'}
+                  {p2SuperReady
+                    ? 'SUPER MAX'
+                    : p2ExReady
+                      ? 'EX READY'
+                      : p2SpecialReady
+                        ? 'SP READY'
+                        : 'SP'}
                 </span>
               </div>
               {/* Compact Guard Gauge */}
@@ -340,8 +370,8 @@ export function BattleHud({
         <VersusCardOverlay hud={hud} onSkip={() => onSkipVersusIntro?.()} />
       )}
 
-      {/* Training Mode Live Input History Ribbon */}
-      {hud.mode === 'training' &&
+      {/* Training & Combo Trials Live Input History Ribbon */}
+      {isPractice &&
         hud.training?.inputHistory &&
         hud.training.inputHistory.length > 0 && (
           <div className="pointer-events-none fixed left-3 top-28 z-10 flex w-28 flex-col gap-1 border border-stone-700/70 bg-[#0d0b10]/72 p-1.5 backdrop-blur-[1px] sm:left-6 sm:top-36">
@@ -379,8 +409,53 @@ export function BattleHud({
           </div>
         )}
 
-      {/* Training Mode Bottom Strip */}
-      {hud.mode === 'training' && hud.training ? (
+      {/* Guided Combo Trial Step Checklist Card */}
+      {hud.mode === 'combo_trials' && hud.activeTrial && (
+        <div
+          className={`pointer-events-none fixed right-3 top-28 z-10 w-64 border p-2.5 backdrop-blur-[1px] sm:right-6 sm:top-36 ${
+            hud.activeTrial.cleared
+              ? 'border-emerald-400 bg-[#0d1a16]/90 shadow-[0_0_24px_rgba(52,211,153,0.35)]'
+              : 'border-amber-400/75 bg-[#0d0b10]/85'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono-nums text-[9px] font-bold uppercase tracking-[0.2em] text-amber-300">
+              Trial {hud.activeTrial.trialIndex + 1}/{hud.activeTrial.totalForFighter} · {hud.activeTrial.difficulty}
+            </span>
+            {(hud.activeTrial.cleared || hud.activeTrial.alreadySaved) && (
+              <CheckCircle2 className="h-4 w-4 text-emerald-300" />
+            )}
+          </div>
+          <div className="font-display text-lg font-bold italic leading-tight text-white">
+            {hud.activeTrial.title}
+          </div>
+          <div className="mt-2 space-y-1">
+            {hud.activeTrial.steps.map((step, idx) => {
+              const isCurrent = !hud.activeTrial!.cleared && idx === hud.activeTrial!.currentStepIndex;
+              return (
+                <div
+                  key={idx}
+                  className={`flex items-center justify-between border px-2 py-1 text-[11px] ${
+                    step.completed
+                      ? 'border-emerald-500/70 bg-emerald-500/20 text-emerald-200'
+                      : isCurrent
+                        ? 'border-amber-400 bg-amber-400/18 text-white'
+                        : 'border-stone-800 bg-stone-900/70 text-stone-400'
+                  }`}
+                >
+                  <span className="truncate font-semibold">{step.label}</span>
+                  <span className="font-mono-nums ml-2 font-bold text-amber-300">
+                    {step.inputHint}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Training & Combo Trials Bottom Strip */}
+      {isPractice && hud.training ? (
         <div className="pointer-events-auto mx-auto mb-3 flex flex-wrap items-center justify-center gap-3 border border-stone-700/80 bg-[#120e17]/92 px-4 py-2 text-xs text-stone-200">
           <span className="font-mono-nums">
             Last: <strong className="text-amber-300">{hud.training.lastMoveName}</strong>{' '}
@@ -391,25 +466,49 @@ export function BattleHud({
             Combo: <strong className="text-cyan-300">{hud.training.comboHits}</strong> ({hud.training.comboTotalDamage} dmg)
           </span>
           <span className="text-stone-600">·</span>
-          <span className="font-mono-nums">
-            Best: <strong className="text-amber-200">{hud.training.maxCombo}</strong>
-          </span>
-          <span className="text-stone-600">·</span>
           <div className="flex items-center gap-1">
-            {(['stand', 'crouch', 'block', 'attack'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => onChangeDummyBehavior(mode)}
-                className={`px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
-                  hud.training?.dummyBehavior === mode
-                    ? 'bg-amber-400 text-stone-950'
-                    : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
+            {hud.mode === 'combo_trials' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectTrialOffset?.(-1)}
+                  className="flex items-center gap-0.5 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
+                >
+                  <ChevronLeft className="h-3 w-3" />
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTrialOffset?.(1)}
+                  className="flex items-center gap-0.5 bg-amber-400 px-2 py-1 text-[11px] font-bold text-stone-950 hover:bg-amber-300 cursor-pointer"
+                >
+                  Next Trial
+                  <ChevronRight className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onExitToTrials}
+                  className="ml-1 bg-stone-800 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:bg-stone-700 cursor-pointer"
+                >
+                  Trials
+                </button>
+              </>
+            ) : (
+              (['stand', 'crouch', 'block', 'attack'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onChangeDummyBehavior(mode)}
+                  className={`px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
+                    hud.training?.dummyBehavior === mode
+                      ? 'bg-amber-400 text-stone-950'
+                      : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))
+            )}
             <button
               type="button"
               onClick={onResetTraining}

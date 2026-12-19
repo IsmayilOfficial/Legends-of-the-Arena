@@ -119,6 +119,16 @@ export function SettingsScreen({
           </label>
 
           <label className="flex items-center justify-between text-xs text-stone-200 cursor-pointer">
+            <span>Arcade Announcer (Voice)</span>
+            <input
+              type="checkbox"
+              checked={settings.announcerEnabled}
+              onChange={(e) => onUpdate({ announcerEnabled: e.target.checked })}
+              className="h-4 w-4 accent-amber-400"
+            />
+          </label>
+
+          <label className="flex items-center justify-between text-xs text-stone-200 cursor-pointer">
             <span>Mute All Audio</span>
             <input
               type="checkbox"
@@ -304,7 +314,7 @@ export function SettingsScreen({
         <section className="flex flex-wrap items-center justify-between gap-4 border border-stone-800 bg-[#15111a] p-5 md:col-span-2 text-xs text-stone-300">
           <div className="space-y-1.5 leading-relaxed">
             <div>
-              <strong className="text-amber-300">P1 (Solo / Versus):</strong> WASD Move · Double-Tap Dash/Backdash · J/F Punch · K/G Light Kick · L/H Heavy Kick · S+J Uppercut · S+L Sweep · O/V Throw · Shift Block/Parry · U/E Special · B or S+U Super (100 SP)
+              <strong className="text-amber-300">P1 (Solo / Versus):</strong> WASD Move · Double-Tap Dash/Backdash · J/F Punch · K/G Light Kick · L/H Heavy Kick · S+J Uppercut · S+L Sweep · O/V Throw · Shift Block/Parry · U/E Special · →+U EX Special (50 SP) · B or S+U Super (100 SP)
             </div>
             <div>
               <strong className="text-sky-300">P2 (Versus):</strong> Arrows Move · Double-Tap Dash · J/Num1 Punch · K/Num2 Light Kick · L/Num3 Heavy Kick · P/Num5 Throw · R-Shift Block/Parry · U/Num4 Special · Num6 Super (100 SP)

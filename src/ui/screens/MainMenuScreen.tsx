@@ -118,9 +118,16 @@ export function MainMenuScreen({
               <button
                 type="button"
                 onClick={() => onSelectMode('tournament')}
-                className="font-display col-span-2 border border-amber-400/60 bg-[#1c1512]/90 px-4 py-2.5 text-xl font-bold italic tracking-wider text-amber-200 hover:border-amber-300 hover:bg-[#281e16] transition-colors cursor-pointer whitespace-nowrap"
+                className="font-display border border-amber-400/60 bg-[#1c1512]/90 px-3 py-2.5 text-lg font-bold italic tracking-wider text-amber-200 hover:border-amber-300 hover:bg-[#281e16] transition-colors cursor-pointer whitespace-nowrap"
               >
-                TOURNAMENT (8-FIGHTER)
+                TOURNAMENT
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectMode('combo_trials')}
+                className="font-display border border-cyan-400/60 bg-[#10181f]/90 px-3 py-2.5 text-lg font-bold italic tracking-wider text-cyan-200 hover:border-cyan-300 hover:bg-[#16232e] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                COMBO TRIALS
               </button>
             </div>
 

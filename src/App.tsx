@@ -4,6 +4,7 @@ import { evaluateNewAchievements, getAchievementById } from './data/achievements
 import { buildArcadeLadder, FIGHTER_ROSTER, getFighterById } from './data/characters/roster';
 import { STAGE_LIST } from './data/stages/stages';
 import { arcadeAudio } from './game/audio/audioEngine';
+import { arcadeAnnouncer } from './game/audio/announcer';
 import { ArenaGameController } from './game/systems/gameController';
 import {
   advanceTournamentBracket,
@@ -39,6 +40,7 @@ import { CrtOverlay } from './ui/components/CrtOverlay';
 import { VirtualControls } from './ui/components/VirtualControls';
 import { ArcadeEndingModal } from './ui/screens/ArcadeEndingModal';
 import { CharacterSelectScreen } from './ui/screens/CharacterSelectScreen';
+import { ComboTrialsScreen } from './ui/screens/ComboTrialsScreen';
 import { HighScoresScreen } from './ui/screens/HighScoresScreen';
 import { LoadingScreen } from './ui/screens/LoadingScreen';
 import { MainMenuScreen } from './ui/screens/MainMenuScreen';
@@ -64,6 +66,7 @@ export default function App() {
   const [carryScore, setCarryScore] = useState(0);
   const [carryHp, setCarryHp] = useState<number | undefined>(undefined);
   const [tournamentBracket, setTournamentBracket] = useState<TournamentBracket | null>(null);
+  const [activeTrialId, setActiveTrialId] = useState<string | undefined>(undefined);
   const [showArcadeEnding, setShowArcadeEnding] = useState(false);
   const [newlyUnlockedToasts, setNewlyUnlockedToasts] = useState<string[]>([]);
   const [activeMatchKey, setActiveMatchKey] = useState(0);
@@ -78,14 +81,24 @@ export default function App() {
   tournamentBracketRef.current = tournamentBracket;
   const isTouch = isTouchCapableDevice();
 
-  // Keep audio engine synced with settings
+  // Keep audio engine and Web Speech announcer synced with settings
   useEffect(() => {
     arcadeAudio.configure(
       save.settings.musicVolume,
       save.settings.sfxVolume,
       save.settings.muted,
     );
-  }, [save.settings.musicVolume, save.settings.sfxVolume, save.settings.muted]);
+    arcadeAnnouncer.configure(
+      save.settings.sfxVolume,
+      save.settings.muted,
+      save.settings.announcerEnabled,
+    );
+  }, [
+    save.settings.musicVolume,
+    save.settings.sfxVolume,
+    save.settings.muted,
+    save.settings.announcerEnabled,
+  ]);
 
   // Auto-dismiss achievement unlock toast
   useEffect(() => {
@@ -248,6 +261,17 @@ export default function App() {
       survivalHealRatio: save.settings.survivalHealRatio,
       showHitboxes: save.settings.showHitboxes,
       keyBindingsP1: save.settings.keyBindingsP1,
+      trialId: activeTrialId,
+      completedTrials: save.completedTrials,
+      onTrialComplete: (trialId) => {
+        updateSave((prev) => {
+          if (prev.completedTrials.includes(trialId)) return prev;
+          return {
+            ...prev,
+            completedTrials: [...prev.completedTrials, trialId],
+          };
+        });
+      },
       arcadeStageIndex,
       arcadeTotalStages: Math.max(1, arcadeLadder.length),
       survivalWins,
@@ -507,7 +531,11 @@ export default function App() {
           onSelectMode={(selectedMode) => {
             arcadeAudio.playMenuClick();
             setMode(selectedMode);
-            setScreen('character_select');
+            if (selectedMode === 'combo_trials') {
+              setScreen('combo_trials');
+            } else {
+              setScreen('character_select');
+            }
           }}
           onOpenCharacters={() => {
             arcadeAudio.playMenuClick();
@@ -596,6 +624,37 @@ export default function App() {
         />
       )}
 
+      {screen === 'combo_trials' && (
+        <ComboTrialsScreen
+          selectedFighterId={save.selectedP1}
+          completedTrials={save.completedTrials}
+          onSelectFighter={(id) => {
+            arcadeAudio.playMenuClick();
+            updateSave((prev) => ({ ...prev, selectedP1: id }));
+          }}
+          onStartTrial={(fighterId, trialId) => {
+            arcadeAudio.playMenuConfirm();
+            updateSave((prev) => ({ ...prev, selectedP1: fighterId }));
+            setActiveTrialId(trialId);
+            const dummyOpp = fighterId === 'akira' ? 'kairo' : 'akira';
+            launchBattle({
+              mode: 'combo_trials',
+              p1Id: fighterId,
+              p2Id: dummyOpp,
+              stageId: 'mountain_dojo',
+              arcadeIdx: 0,
+              arcadeTotal: 1,
+              survivalStreak: 0,
+              scoreCarry: 0,
+            });
+          }}
+          onBack={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('menu');
+          }}
+        />
+      )}
+
       {screen === 'settings' && (
         <SettingsScreen
           settings={save.settings}
@@ -641,6 +700,15 @@ export default function App() {
               onResetTraining={() => {
                 arcadeAudio.playMenuClick();
                 controllerRef.current?.resetTrainingPositions();
+              }}
+              onSelectTrialOffset={(offset) => {
+                arcadeAudio.playMenuClick();
+                controllerRef.current?.selectTrialByOffset(offset);
+              }}
+              onExitToTrials={() => {
+                arcadeAudio.playMenuClick();
+                stopBattle();
+                setScreen('combo_trials');
               }}
               onSkipVersusIntro={() => {
                 arcadeAudio.playMenuClick();

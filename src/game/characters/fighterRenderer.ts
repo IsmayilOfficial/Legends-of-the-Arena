@@ -578,14 +578,18 @@ export class FighterRenderer {
         const gy = ghost.y;
         const gd = ghost.facing;
         const lean = ghost.state === 'dash_forward' ? 18 : ghost.state === 'dash_back' ? -12 : 8;
+        const ghostTint =
+          ghost.activeAttack === 'ex_special' || ghost.activeAttack === 'super'
+            ? 0xfde047
+            : aura;
 
-        ag.fillStyle(aura, alpha * 0.85);
+        ag.fillStyle(ghostTint, alpha * 0.88);
         // Torso silhouette
         ag.fillEllipse(gx + lean * gd, gy - 110 * gsy, 48 * gsx, 68 * gsy);
         // Head silhouette
         ag.fillCircle(gx + (lean + 6) * gd, gy - 162 * gsy, 17 * gsx);
         // Stride legs silhouette
-        ag.lineStyle(15 * gsx, aura, alpha * 0.78);
+        ag.lineStyle(15 * gsx, ghostTint, alpha * 0.8);
         ag.lineBetween(gx, gy - 76 * gsy, gx - 34 * gd * gsx, gy - 6);
         ag.lineBetween(gx, gy - 76 * gsy, gx + 36 * gd * gsx, gy - 10);
         // Rim speed trail lines

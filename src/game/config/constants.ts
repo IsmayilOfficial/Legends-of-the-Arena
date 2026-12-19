@@ -12,6 +12,8 @@ export const MAX_DT = 0.05;
 
 export const ROUND_TIME_SECONDS = 99;
 export const MAX_ENERGY = 100;
+export const EX_SPECIAL_COST = 50;
+export const EX_SPECIAL_INVULN = 0.14;
 export const SUPER_ENERGY_COST = 100;
 export const BASE_HURTBOX_WIDTH = 72;
 export const BASE_HURTBOX_HEIGHT = 178;
@@ -43,6 +45,7 @@ export const GUARD_DAMAGE: Record<AttackKind, number> = {
   sweep: 18,
   throw: 0,
   special: 28,
+  ex_special: 36,
   super: 44,
 };
 
@@ -230,6 +233,29 @@ export const ATTACK_FRAME_DATA: Record<AttackKind, AttackFrameData> = {
     boxHeight: 74,
     causesKnockdown: true,
     shakeIntensity: 0.016,
+    hitHeight: 'mid',
+  },
+  ex_special: {
+    label: 'EX Special',
+    startup: 0.11,
+    active: 0.22,
+    recovery: 0.25,
+    damage: 29,
+    chipDamage: 7,
+    knockbackX: 485,
+    knockbackY: -500,
+    hitstun: 0.64,
+    blockstun: 0.30,
+    hitstop: 0.092,
+    energyGainAttacker: 0,
+    energyGainDefender: 12,
+    scoreValue: 850,
+    rangeX: 168,
+    offsetY: -115,
+    boxWidth: 128,
+    boxHeight: 92,
+    causesKnockdown: true,
+    shakeIntensity: 0.02,
     hitHeight: 'mid',
   },
   super: {

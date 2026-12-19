@@ -6,6 +6,8 @@ import {
   DASH_BACK_DURATION,
   DASH_FORWARD_DURATION,
   DOUBLE_TAP_WINDOW,
+  EX_SPECIAL_COST,
+  EX_SPECIAL_INVULN,
   GRAVITY,
   GUARD_REGEN_RATE,
   INPUT_BUFFER_WINDOW,
@@ -215,7 +217,15 @@ export function canStartAction(state: FighterPoseState): boolean {
 }
 
 export function canCancelIntoSpecial(f: FighterEntity): boolean {
-  if (!isAttackState(f.state) || !f.activeAttack || f.activeAttack === 'special' || f.activeAttack === 'super') return false;
+  if (
+    !isAttackState(f.state) ||
+    !f.activeAttack ||
+    f.activeAttack === 'special' ||
+    f.activeAttack === 'ex_special' ||
+    f.activeAttack === 'super'
+  ) {
+    return false;
+  }
   if (!f.attackHasHit) return false;
   const data = ATTACK_FRAME_DATA[f.activeAttack];
   return f.stateTimer >= data.startup;
@@ -245,6 +255,7 @@ export interface StepFighterCallbacks {
   onDash?: (f: FighterEntity, kind: 'dash_forward' | 'dash_back') => void;
   onAttackStart?: (f: FighterEntity, kind: AttackKind) => void;
   onSpecialTrigger?: (f: FighterEntity) => void;
+  onExSpecialTrigger?: (f: FighterEntity) => void;
   onSuperTrigger?: (f: FighterEntity) => void;
   onLand?: (f: FighterEntity) => void;
   onWallBounce?: (f: FighterEntity, wallX: number, hitY: number) => void;
@@ -371,11 +382,15 @@ export function stepFighterState(
   if (f.jumpBufferTimer > 0) f.jumpBufferTimer -= dt;
 
   if (combatEnabled) {
+    const holdingForward = (f.facing === 1 && input.right) || (f.facing === -1 && input.left);
     if (
       (input.superPressed || (input.specialPressed && input.down)) &&
       f.energy >= SUPER_ENERGY_COST
     ) {
       f.bufferedAttack = 'super';
+      f.bufferedTimer = INPUT_BUFFER_WINDOW;
+    } else if (input.specialPressed && holdingForward && f.energy >= EX_SPECIAL_COST) {
+      f.bufferedAttack = 'ex_special';
       f.bufferedTimer = INPUT_BUFFER_WINDOW;
     } else if (input.specialPressed) {
       f.bufferedAttack = 'special';
@@ -460,21 +475,25 @@ export function stepFighterState(
     const data = ATTACK_FRAME_DATA[f.activeAttack];
     const totalDuration = data.startup + data.active + data.recovery;
 
-    // Trigger signature special / super effect once at startup end
+    // Trigger signature special / EX special / super effect once at startup end
     if (
-      (f.activeAttack === 'special' || f.activeAttack === 'super') &&
+      (f.activeAttack === 'special' ||
+        f.activeAttack === 'ex_special' ||
+        f.activeAttack === 'super') &&
       !f.specialSpawned &&
       f.stateTimer >= data.startup
     ) {
       f.specialSpawned = true;
       if (f.activeAttack === 'super') {
         callbacks.onSuperTrigger?.(f);
+      } else if (f.activeAttack === 'ex_special') {
+        callbacks.onExSpecialTrigger?.(f);
       } else {
         callbacks.onSpecialTrigger?.(f);
       }
     }
 
-    // Check normal->normal, normal->special, or normal->super cancel
+    // Check normal->normal, normal->special, normal->ex_special, or normal->super cancel
     if (combatEnabled && f.bufferedAttack) {
       const next = f.bufferedAttack;
       if (
@@ -487,6 +506,15 @@ export function stepFighterState(
         return;
       }
       if (
+        next === 'ex_special' &&
+        f.energy >= EX_SPECIAL_COST &&
+        canCancelIntoSpecial(f)
+      ) {
+        startAttack(f, 'ex_special', callbacks);
+        applyKinematics(f, dt, callbacks);
+        return;
+      }
+      if (
         next === 'special' &&
         f.energy >= f.config.specialCost &&
         canCancelIntoSpecial(f)
@@ -495,7 +523,12 @@ export function stepFighterState(
         applyKinematics(f, dt, callbacks);
         return;
       }
-      if (next !== 'special' && next !== 'super' && canCancelNormalCombo(f, next)) {
+      if (
+        next !== 'special' &&
+        next !== 'ex_special' &&
+        next !== 'super' &&
+        canCancelNormalCombo(f, next)
+      ) {
         startAttack(f, next, callbacks);
         applyKinematics(f, dt, callbacks);
         return;
@@ -535,6 +568,12 @@ export function stepFighterState(
     if (want === 'super') {
       if (f.energy >= SUPER_ENERGY_COST && ((canStartAction(f.state) && canCancelDash) || !f.grounded)) {
         startAttack(f, 'super', callbacks);
+        applyKinematics(f, dt, callbacks);
+        return;
+      }
+    } else if (want === 'ex_special') {
+      if (f.energy >= EX_SPECIAL_COST && ((canStartAction(f.state) && canCancelDash) || !f.grounded)) {
+        startAttack(f, 'ex_special', callbacks);
         applyKinematics(f, dt, callbacks);
         return;
       }
@@ -681,6 +720,11 @@ function startAttack(
     f.squashX = 1.16;
     f.squashY = 0.88;
     f.invulnerableTimer = 0.28;
+  } else if (kind === 'ex_special') {
+    f.energy = Math.max(0, f.energy - EX_SPECIAL_COST);
+    f.squashX = 1.15;
+    f.squashY = 0.89;
+    f.invulnerableTimer = EX_SPECIAL_INVULN;
   } else if (kind === 'special') {
     f.energy = Math.max(0, f.energy - f.config.specialCost);
     f.squashX = 1.12;
@@ -698,7 +742,7 @@ function startAttack(
   f.activeAttack = kind;
   f.attackHasHit = false;
   f.specialSpawned = false;
-  f.state = kind;
+  f.state = kind === 'ex_special' ? 'special' : kind;
   f.stateTimer = 0;
   f.bufferedAttack = null;
   f.bufferedTimer = 0;
@@ -714,8 +758,8 @@ function startAttack(
       f.vy = -510;
       f.grounded = false;
     }
-    if (kind === 'special' || kind === 'super') {
-      const mult = kind === 'super' ? 1.25 : 1;
+    if (kind === 'special' || kind === 'ex_special' || kind === 'super') {
+      const mult = kind === 'super' ? 1.25 : kind === 'ex_special' ? 1.18 : 1;
       f.vx =
         (f.config.specialKind === 'bear_lariat' ||
         f.config.specialKind === 'shuriken_dash' ||

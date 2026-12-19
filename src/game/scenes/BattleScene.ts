@@ -14,6 +14,7 @@ import {
 } from '../config/constants';
 import { getFighterById } from '../../data/characters/roster';
 import { getIntroBanter } from '../../data/characters/quotes';
+import { getTrialsForFighter, type ComboTrialDef } from '../../data/comboTrials';
 import { getStageById } from '../../data/stages/stages';
 import {
   createFighterEntity,
@@ -39,7 +40,9 @@ import {
 } from '../input/inputManager';
 import { gamepadInput } from '../input/gamepadManager';
 import { arcadeAudio } from '../audio/audioEngine';
+import { arcadeAnnouncer } from '../audio/announcer';
 import type {
+  ActiveTrialSnapshot,
   Difficulty,
   FighterId,
   GameMode,
@@ -68,6 +71,9 @@ export interface BattleLaunchConfig {
   carryScore: number;
   carryP1Hp?: number;
   keyBindingsP1?: Partial<PlayerKeyBindings>;
+  trialId?: string;
+  completedTrials?: string[];
+  onTrialComplete?: (trialId: string) => void;
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onMatchEnd: (summary: MatchResultSummary) => void;
 }
@@ -121,6 +127,11 @@ export class BattleScene extends Phaser.Scene {
     dummyBehavior: 'stand',
     inputHistory: [],
   };
+  private fighterTrials: ComboTrialDef[] = [];
+  private activeTrialIndex = 0;
+  private trialStepIndex = 0;
+  private trialCleared = false;
+  private savedTrialIds = new Set<string>();
 
   constructor() {
     super('BattleScene');
@@ -131,7 +142,8 @@ export class BattleScene extends Phaser.Scene {
     this.stageConfig = getStageById(data.stageId);
     this.roundNumber = 1;
     this.timer = ROUND_TIME_SECONDS;
-    const showVersusCard = data.mode !== 'training';
+    const isPractice = data.mode === 'training' || data.mode === 'combo_trials';
+    const showVersusCard = !isPractice;
     this.phase = showVersusCard ? 'versus_intro' : 'intro';
     this.phaseTimer = 0;
     this.hitstopTimer = 0;
@@ -143,8 +155,17 @@ export class BattleScene extends Phaser.Scene {
     this.targetCamY = GAME_HEIGHT / 2;
     this.paused = false;
     this.winnerPlayer = null;
-    this.bannerText = showVersusCard ? '' : 'ROUND 1';
-    this.bannerSubtext = data.mode === 'training' ? 'TRAINING MODE' : '';
+    this.bannerText = showVersusCard
+      ? ''
+      : data.mode === 'combo_trials'
+        ? 'TRIAL START'
+        : 'ROUND 1';
+    this.bannerSubtext =
+      data.mode === 'training'
+        ? 'TRAINING MODE'
+        : data.mode === 'combo_trials'
+          ? 'COMBO TRIALS'
+          : '';
     this.versusBanter = showVersusCard ? getIntroBanter(data.p1Id, data.p2Id) : undefined;
     this.perfectRounds = 0;
     this.roundsLost = 0;
@@ -163,6 +184,19 @@ export class BattleScene extends Phaser.Scene {
       dummyBehavior: 'stand',
       inputHistory: [],
     };
+    this.savedTrialIds = new Set(data.completedTrials ?? []);
+    if (data.mode === 'combo_trials') {
+      this.fighterTrials = getTrialsForFighter(data.p1Id);
+      const foundIdx = data.trialId
+        ? this.fighterTrials.findIndex((t) => t.id === data.trialId)
+        : 0;
+      this.activeTrialIndex = foundIdx >= 0 ? foundIdx : 0;
+    } else {
+      this.fighterTrials = [];
+      this.activeTrialIndex = 0;
+    }
+    this.trialStepIndex = 0;
+    this.trialCleared = false;
   }
 
   preload(): void {
@@ -202,7 +236,7 @@ export class BattleScene extends Phaser.Scene {
       this.p1.displayHp = this.p1.hp;
     }
 
-    if (this.launch.mode === 'training') {
+    if (this.launch.mode === 'training' || this.launch.mode === 'combo_trials') {
       this.p1.energy = MAX_ENERGY;
     }
 
@@ -229,6 +263,9 @@ export class BattleScene extends Phaser.Scene {
     );
     if (this.phase === 'intro') {
       arcadeAudio.playRoundStart();
+      if (this.launch.mode !== 'combo_trials' && this.launch.mode !== 'training') {
+        arcadeAnnouncer.announceRound(this.roundNumber, false);
+      }
     }
 
     this.events.once('shutdown', () => this.cleanup());
@@ -282,7 +319,17 @@ export class BattleScene extends Phaser.Scene {
     this.bannerText = 'ROUND 1';
     this.bannerSubtext = '';
     arcadeAudio.playRoundStart();
+    arcadeAnnouncer.announceRound(this.roundNumber, false);
     this.emitHud();
+  }
+
+  public selectTrialByOffset(offset: number): void {
+    if (this.launch.mode !== 'combo_trials' || this.fighterTrials.length === 0) return;
+    const len = this.fighterTrials.length;
+    this.activeTrialIndex = (this.activeTrialIndex + offset + len) % len;
+    this.trialStepIndex = 0;
+    this.trialCleared = false;
+    this.resetTrainingPositions();
   }
 
   public resetTrainingPositions(): void {
@@ -294,6 +341,12 @@ export class BattleScene extends Phaser.Scene {
     this.trainingStats.comboTotalDamage = 0;
     this.trainingStats.inputHistory = [];
     this.lastInputSignature = '';
+    if (this.launch.mode === 'combo_trials') {
+      this.trialStepIndex = 0;
+      this.trialCleared = false;
+      this.bannerText = '';
+      this.bannerSubtext = '';
+    }
     this.emitHud();
   }
 
@@ -421,6 +474,8 @@ export class BattleScene extends Phaser.Scene {
     const g1 = gamepadInput.readPlayer(0);
     const p1Input = mergeInputs(mergeInputs(k1, v1), g1);
 
+    const isPracticeMode =
+      this.launch.mode === 'training' || this.launch.mode === 'combo_trials';
     const p2Input = isVersus
       ? mergeInputs(
           mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2)),
@@ -431,7 +486,11 @@ export class BattleScene extends Phaser.Scene {
             this.p2,
             this.p1,
             dt,
-            this.launch.mode === 'training' ? this.trainingStats.dummyBehavior : undefined,
+            this.launch.mode === 'combo_trials'
+              ? 'stand'
+              : this.launch.mode === 'training'
+                ? this.trainingStats.dummyBehavior
+                : undefined,
           )
         : mergeInputs(this.keyboard.readPlayer2(), virtualTouchInput.consumeEdges(2));
 
@@ -457,6 +516,7 @@ export class BattleScene extends Phaser.Scene {
         this.bannerText = 'FIGHT!';
         this.bannerSubtext = '';
         this.effects.screenFlash(0xfde047, 0.14, 0.1);
+        if (!isPracticeMode) arcadeAnnouncer.announceFight();
         this.emitHud();
       }
       if (this.phaseTimer >= 1.75) {
@@ -466,7 +526,7 @@ export class BattleScene extends Phaser.Scene {
         this.emitHud();
       }
     } else if (this.phase === 'fight') {
-      if (this.launch.mode !== 'training') {
+      if (!isPracticeMode) {
         this.timer = Math.max(0, this.timer - dt);
       }
 
@@ -502,6 +562,7 @@ export class BattleScene extends Phaser.Scene {
           if (kind === 'super') {
             if (f.player === 1) this.p1Supers++;
             arcadeAudio.playSuper();
+            arcadeAnnouncer.announceCallout('super');
             this.superFreezeTimer = 0.42;
             this.superBannerAlpha = 1;
             this.targetCamZoom = 1.18;
@@ -515,6 +576,18 @@ export class BattleScene extends Phaser.Scene {
               '34px',
             );
             this.effects.screenFlash(0xfbbf24, 0.32, 0.16);
+          } else if (kind === 'ex_special') {
+            arcadeAudio.playSpecial();
+            arcadeAnnouncer.announceCallout('ex');
+            this.effects.spawnCallout(
+              `EX! ${f.config.specialName.toUpperCase()}`,
+              f.x,
+              f.y - 206,
+              '#fde047',
+              '30px',
+            );
+            this.effects.screenFlash(0xfde047, 0.28, 0.13);
+            this.effects.shake(0.012, 150);
           } else if (kind === 'special') {
             arcadeAudio.playSpecial();
           } else if (kind === 'throw') {
@@ -532,14 +605,17 @@ export class BattleScene extends Phaser.Scene {
           }
         },
         onSpecialTrigger: (f: FighterEntity) => {
-          this.handleSpecialExecution(f, false);
+          this.handleSpecialExecution(f, false, false);
+        },
+        onExSpecialTrigger: (f: FighterEntity) => {
+          this.handleSpecialExecution(f, false, true);
         },
         onSuperTrigger: (f: FighterEntity) => {
-          this.handleSpecialExecution(f, true);
+          this.handleSpecialExecution(f, true, false);
         },
       };
 
-      if (this.launch.mode === 'training') {
+      if (isPracticeMode) {
         this.recordTrainingInput(p1Input);
       }
 
@@ -560,8 +636,8 @@ export class BattleScene extends Phaser.Scene {
         this.processHitEvent(evt);
       }
 
-      // Training auto-refill so player can practice endlessly
-      if (this.launch.mode === 'training') {
+      // Training & Combo Trials auto-refill and combo drop reset
+      if (isPracticeMode) {
         if (this.p2.hp <= 1 && this.p2.state !== 'knockdown') {
           this.p2.hp = this.p2.config.maxHp;
           this.p2.displayHp = this.p2.hp;
@@ -572,7 +648,17 @@ export class BattleScene extends Phaser.Scene {
         if (this.p1.hp < this.p1.config.maxHp * 0.4) {
           this.p1.hp = this.p1.config.maxHp;
         }
-        this.p1.energy = Math.min(MAX_ENERGY, this.p1.energy + dt * 28);
+        this.p1.energy = Math.min(MAX_ENERGY, this.p1.energy + dt * 40);
+
+        if (
+          this.launch.mode === 'combo_trials' &&
+          !this.trialCleared &&
+          this.trialStepIndex > 0 &&
+          this.p1.comboTimer <= 0
+        ) {
+          this.trialStepIndex = 0;
+          this.emitHud();
+        }
       } else {
         // Check KO or Timeout
         if (this.p1.hp <= 0 || this.p2.hp <= 0) {
@@ -612,13 +698,19 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private handleSpecialExecution(f: FighterEntity, isSuper = false): void {
+  private handleSpecialExecution(f: FighterEntity, isSuper = false, isEx = false): void {
     const opp = f.player === 1 ? this.p2 : this.p1;
     const auraColor = isSuper
       ? 0xfbbf24
-      : parseInt(f.config.palette.aura.replace('#', ''), 16);
-    this.effects.screenFlash(auraColor, isSuper ? 0.34 : 0.22, isSuper ? 0.2 : 0.14);
-    if (!isSuper) {
+      : isEx
+        ? 0xfde047
+        : parseInt(f.config.palette.aura.replace('#', ''), 16);
+    this.effects.screenFlash(
+      auraColor,
+      isSuper ? 0.34 : isEx ? 0.28 : 0.22,
+      isSuper ? 0.2 : 0.14,
+    );
+    if (!isSuper && !isEx) {
       this.effects.spawnCallout(
         f.config.specialName.toUpperCase(),
         f.x,
@@ -627,27 +719,27 @@ export class BattleScene extends Phaser.Scene {
         '26px',
       );
     }
-    this.effects.shake(isSuper ? 0.018 : 0.008, isSuper ? 220 : 120);
+    this.effects.shake(isSuper ? 0.018 : isEx ? 0.012 : 0.008, isSuper ? 220 : isEx ? 150 : 120);
 
     if (f.config.specialKind === 'shadow_strike') {
       // Shadow teleports cleanly behind opponent
-      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, isSuper ? 32 : 18, false);
+      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, isSuper ? 32 : isEx ? 24 : 18, false);
       const targetOffset = opp.facing * -96;
       f.x = Math.max(ARENA_LEFT + 30, Math.min(ARENA_RIGHT - 30, opp.x + targetOffset));
       f.facing = opp.x >= f.x ? 1 : -1;
-      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, isSuper ? 36 : 20, false);
-      if (isSuper) this.projectiles.spawnFromFighter(f, true);
+      this.effects.spawnHitSparks(f.x, f.y - 90, auraColor, isSuper ? 36 : isEx ? 28 : 20, false);
+      if (isSuper || isEx) this.projectiles.spawnFromFighter(f, isSuper, isEx);
     } else if (f.config.specialKind === 'crescent_kick') {
-      f.vy = isSuper ? -720 : -660;
+      f.vy = isSuper ? -720 : isEx ? -695 : -660;
       f.grounded = false;
-      f.vx = f.facing * (isSuper ? 300 : 240);
-      this.projectiles.spawnFromFighter(f, isSuper);
+      f.vx = f.facing * (isSuper ? 300 : isEx ? 275 : 240);
+      this.projectiles.spawnFromFighter(f, isSuper, isEx);
     } else if (f.config.specialKind === 'bear_lariat') {
-      f.vx = f.facing * (isSuper ? 680 : 520);
-      if (isSuper) this.projectiles.spawnFromFighter(f, true);
+      f.vx = f.facing * (isSuper ? 680 : isEx ? 600 : 520);
+      if (isSuper || isEx) this.projectiles.spawnFromFighter(f, isSuper, isEx);
     } else {
       // Projectile-based specials (Kairo, Bruno, Akira, Ryuzen, Blaze)
-      this.projectiles.spawnFromFighter(f, isSuper);
+      this.projectiles.spawnFromFighter(f, isSuper, isEx);
     }
   }
 
@@ -661,12 +753,14 @@ export class BattleScene extends Phaser.Scene {
     } else if (evt.parried) {
       if (evt.defender.player === 1) this.p1Parries++;
       arcadeAudio.playParry();
+      arcadeAnnouncer.announceCallout('parry');
       this.effects.spawnHitSparks(evt.hitX, evt.hitY, 0xfef08a, 24, false);
       this.effects.screenFlash(0x67e8f9, 0.24, 0.12);
       this.effects.spawnCallout('PARRY! +18 SP', evt.hitX, evt.hitY - 40, '#67e8f9', '34px');
     } else if (evt.guardCrushed) {
       if (evt.attacker.player === 1) this.p1GuardCrushes++;
       arcadeAudio.playGuardCrush();
+      arcadeAnnouncer.announceCallout('guard_crush');
       this.effects.spawnHitSparks(evt.hitX, evt.hitY, 0xef4444, 30, false);
       this.effects.spawnDustPuff(evt.defender.x, evt.defender.groundY, 12);
       this.effects.screenFlash(0xef4444, 0.3, 0.16);
@@ -683,23 +777,47 @@ export class BattleScene extends Phaser.Scene {
       this.effects.spawnCallout(`THROW! -${evt.damage}`, evt.hitX, evt.hitY - 40, '#fde047', '32px');
     } else {
       const isSuper = evt.kind === 'super';
-      const isSpecialOrSuper = evt.kind === 'special' || isSuper;
+      const isEx = evt.kind === 'ex_special';
+      const isSpecialOrSuper = evt.kind === 'special' || isEx || isSuper;
       if (evt.counterHit) {
         arcadeAudio.playCounter();
+        arcadeAnnouncer.announceCallout('counter');
       } else {
         arcadeAudio.playHit(evt.kind === 'heavy_kick' || isSpecialOrSuper || evt.isKo);
       }
       this.effects.spawnHitSparks(
         evt.hitX,
         evt.hitY,
-        evt.counterHit ? 0xf87171 : isSuper ? 0xfbbf24 : evt.kind === 'special' ? auraColor : 0xfbbf24,
-        evt.counterHit ? 28 : isSuper ? 34 : evt.kind === 'special' ? 26 : evt.kind === 'heavy_kick' ? 20 : 14,
+        evt.counterHit
+          ? 0xf87171
+          : isSuper || isEx
+            ? 0xfbbf24
+            : evt.kind === 'special'
+              ? auraColor
+              : 0xfbbf24,
+        evt.counterHit
+          ? 28
+          : isSuper
+            ? 34
+            : isEx
+              ? 30
+              : evt.kind === 'special'
+                ? 26
+                : evt.kind === 'heavy_kick'
+                  ? 20
+                  : 14,
         false,
       );
       if (evt.counterHit || isSpecialOrSuper || evt.kind === 'heavy_kick') {
         this.effects.screenFlash(
-          evt.counterHit ? 0xf87171 : isSuper ? 0xfbbf24 : evt.kind === 'special' ? auraColor : 0xffffff,
-          evt.counterHit ? 0.24 : isSuper ? 0.28 : 0.2,
+          evt.counterHit
+            ? 0xf87171
+            : isSuper || isEx
+              ? 0xfbbf24
+              : evt.kind === 'special'
+                ? auraColor
+                : 0xffffff,
+          evt.counterHit ? 0.24 : isSuper ? 0.28 : isEx ? 0.24 : 0.2,
           isSuper ? 0.14 : 0.1,
         );
       }
@@ -715,15 +833,24 @@ export class BattleScene extends Phaser.Scene {
         label,
         evt.hitX,
         evt.hitY - (evt.counterHit ? 38 : 30),
-        evt.counterHit ? '#fca5a5' : isSuper ? '#fde047' : evt.kind === 'special' ? evt.attacker.config.palette.aura : '#fde047',
-        evt.counterHit || isSuper || evt.comboCount >= 3 ? '36px' : '26px',
+        evt.counterHit
+          ? '#fca5a5'
+          : isSuper || isEx
+            ? '#fde047'
+            : evt.kind === 'special'
+              ? evt.attacker.config.palette.aura
+              : '#fde047',
+        evt.counterHit || isSuper || isEx || evt.comboCount >= 3 ? '36px' : '26px',
       );
     }
 
     this.hitstopTimer = Math.max(this.hitstopTimer, evt.hitstop);
     this.effects.shake(evt.shakeIntensity, evt.isKo ? 280 : 120);
 
-    if (this.launch.mode === 'training' && evt.attacker.player === 1) {
+    if (
+      (this.launch.mode === 'training' || this.launch.mode === 'combo_trials') &&
+      evt.attacker.player === 1
+    ) {
       this.trainingStats.lastHitDamage = evt.damage;
       this.trainingStats.lastMoveName = evt.blocked
         ? `${evt.label} (Blocked)`
@@ -731,6 +858,38 @@ export class BattleScene extends Phaser.Scene {
       this.trainingStats.comboHits = evt.attacker.comboCount;
       this.trainingStats.comboTotalDamage = evt.attacker.comboDamage;
       this.trainingStats.maxCombo = Math.max(this.trainingStats.maxCombo, evt.attacker.comboCount);
+    }
+
+    // Guided Combo Trial live step check (requires clean connected hit)
+    if (
+      this.launch.mode === 'combo_trials' &&
+      !this.trialCleared &&
+      evt.attacker.player === 1 &&
+      !evt.blocked &&
+      !evt.parried &&
+      !evt.clashed
+    ) {
+      const trial = this.fighterTrials[this.activeTrialIndex];
+      if (trial) {
+        const expected = trial.steps[this.trialStepIndex];
+        if (expected && evt.kind === expected.attack) {
+          this.trialStepIndex++;
+          if (this.trialStepIndex >= trial.steps.length) {
+            this.trialCleared = true;
+            this.savedTrialIds.add(trial.id);
+            this.launch.onTrialComplete?.(trial.id);
+            arcadeAudio.playVictory();
+            arcadeAnnouncer.announceCallout('trial_clear');
+            this.effects.screenFlash(0x34d399, 0.34, 0.18);
+            this.effects.spawnHitSparks(evt.defender.x, evt.defender.y - 100, 0x34d399, 36, false);
+            this.effects.spawnCallout('TRIAL CLEAR!', GAME_WIDTH / 2, 240, '#6ee7b7', '44px');
+          }
+          this.emitHud();
+        } else if (evt.kind === trial.steps[0].attack) {
+          this.trialStepIndex = 1;
+          this.emitHud();
+        }
+      }
     }
   }
 
@@ -773,6 +932,7 @@ export class BattleScene extends Phaser.Scene {
 
     if (timeout) {
       arcadeAudio.playKo();
+      arcadeAnnouncer.announceTimeout();
     } else {
       // Dramatic slow-motion K.O. finish + camera punch-in on the fighters
       this.slowMoTimer = 1.05;
@@ -780,6 +940,7 @@ export class BattleScene extends Phaser.Scene {
       this.targetCamX = (this.p1.x + this.p2.x) * 0.5;
       this.targetCamY = Math.max(260, Math.min(this.p1.y, this.p2.y) - 110);
       arcadeAudio.playSlowMoKo();
+      arcadeAnnouncer.announceKo(roundWinner === 1 && this.p1.hp >= this.p1.config.maxHp);
     }
 
     this.effects.screenFlash(0xffffff, 0.42, 0.22);
@@ -805,6 +966,10 @@ export class BattleScene extends Phaser.Scene {
     resetFighterForRound(this.p1, 390, 1);
     resetFighterForRound(this.p2, 890, -1);
     arcadeAudio.playRoundStart();
+    const isFinalRound =
+      this.p1.roundsWon === this.launch.roundsToWin - 1 &&
+      this.p2.roundsWon === this.launch.roundsToWin - 1;
+    arcadeAnnouncer.announceRound(this.roundNumber, isFinalRound);
     this.emitHud();
   }
 
@@ -823,6 +988,11 @@ export class BattleScene extends Phaser.Scene {
       this.launch.mode === 'arcade' &&
       winner === 1 &&
       this.launch.arcadeStageIndex >= this.launch.arcadeTotalStages - 1;
+
+    arcadeAnnouncer.announceWinner(
+      winner === 1 ? this.p1.config.name : this.p2.config.name,
+      arcadeCompleted,
+    );
 
     const summary: MatchResultSummary = {
       mode: this.launch.mode,
@@ -941,9 +1111,38 @@ export class BattleScene extends Phaser.Scene {
         isBlocking: this.p2.state === 'block',
         useAltPalette: this.p2.useAltPalette,
       },
-      training: this.launch.mode === 'training' ? { ...this.trainingStats } : undefined,
+      training:
+        this.launch.mode === 'training' || this.launch.mode === 'combo_trials'
+          ? { ...this.trainingStats }
+          : undefined,
+      activeTrial: this.buildActiveTrialSnapshot(),
       versusBanter: this.phase === 'versus_intro' ? this.versusBanter : undefined,
     };
     this.launch.onHudUpdate(snapshot);
+  }
+
+  private buildActiveTrialSnapshot(): ActiveTrialSnapshot | undefined {
+    if (this.launch.mode !== 'combo_trials' || this.fighterTrials.length === 0) {
+      return undefined;
+    }
+    const trial = this.fighterTrials[this.activeTrialIndex];
+    if (!trial) return undefined;
+    return {
+      id: trial.id,
+      fighterId: trial.fighterId,
+      title: trial.title,
+      difficulty: trial.difficulty,
+      steps: trial.steps.map((s, idx) => ({
+        attack: s.attack,
+        label: s.label,
+        inputHint: s.inputHint,
+        completed: idx < this.trialStepIndex || this.trialCleared,
+      })),
+      currentStepIndex: this.trialStepIndex,
+      cleared: this.trialCleared,
+      alreadySaved: this.savedTrialIds.has(trial.id),
+      trialIndex: this.activeTrialIndex,
+      totalForFighter: this.fighterTrials.length,
+    };
   }
 }
