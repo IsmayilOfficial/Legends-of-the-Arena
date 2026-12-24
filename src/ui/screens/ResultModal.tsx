@@ -6,6 +6,9 @@ import { FighterPortrait } from '../components/FighterPortrait';
 interface ResultModalProps {
   summary: MatchResultSummary;
   hasNextArcadeStage: boolean;
+  canSaveReplay?: boolean;
+  replaySaved?: boolean;
+  onSaveReplay?: () => void;
   onContinueNext: () => void;
   onRematch: () => void;
   onChangeFighter: () => void;
@@ -15,6 +18,9 @@ interface ResultModalProps {
 export function ResultModal({
   summary,
   hasNextArcadeStage,
+  canSaveReplay = false,
+  replaySaved = false,
+  onSaveReplay,
   onContinueNext,
   onRematch,
   onChangeFighter,
@@ -105,6 +111,20 @@ export function ResultModal({
               className="font-display bg-amber-400 px-6 py-2.5 text-2xl font-extrabold italic tracking-wider text-stone-950 hover:bg-amber-300 transition-colors cursor-pointer"
             >
               PLAY AGAIN
+            </button>
+          )}
+          {canSaveReplay && onSaveReplay && (
+            <button
+              type="button"
+              disabled={replaySaved}
+              onClick={onSaveReplay}
+              className={`font-display border px-4 py-1.5 text-base font-bold italic tracking-wider transition-colors ${
+                replaySaved
+                  ? 'border-emerald-500/70 bg-emerald-500/20 text-emerald-300 cursor-default'
+                  : 'border-cyan-400/70 bg-[#10181f] text-cyan-200 hover:border-cyan-300 cursor-pointer'
+              }`}
+            >
+              {replaySaved ? 'REPLAY SAVED' : 'SAVE REPLAY'}
             </button>
           )}
           <div className="grid grid-cols-2 gap-2">

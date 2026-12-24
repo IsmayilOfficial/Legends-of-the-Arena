@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ACHIEVEMENTS, evaluateNewAchievements } from '../../src/data/achievements';
 import { COMBO_TRIALS, getTrialsForFighter } from '../../src/data/comboTrials';
 import { FIGHTER_ENDINGS } from '../../src/data/characters/endings';
@@ -24,13 +24,20 @@ import {
   GUARD_CRUSH_STUN,
   GUARD_DAMAGE,
   MAX_GUARD,
+  MAX_SAVED_REPLAYS,
   PARRY_ENERGY_BONUS,
   PARRY_GUARD_RESTORE,
+  RAGE_HP_THRESHOLD,
+  SUPER_DASH_COST,
   SUPER_ENERGY_COST,
 } from '../../src/game/config/constants';
 import { createEmptyInput } from '../../src/game/input/inputManager';
 import { GamepadInputManager } from '../../src/game/input/gamepadManager';
-import { createFighterEntity, stepFighterState } from '../../src/game/combat/stateMachine';
+import {
+  createFighterEntity,
+  isActivelyGuarding,
+  stepFighterState,
+} from '../../src/game/combat/stateMachine';
 import { getFighterHitbox, getFighterHurtbox, rectsOverlap } from '../../src/game/combat/hitbox';
 import { applyHitToDefender, resolveMeleeExchange } from '../../src/game/combat/combatResolver';
 import {
@@ -38,6 +45,12 @@ import {
   evaluateCustomPaletteUnlocks,
   evaluateGalleryUnlocks,
 } from '../../src/game/combat/frameData';
+import { ReplayRecorder, sanitizeSavedReplays } from '../../src/game/combat/replayRecorder';
+import {
+  checkPropHitOverlap,
+  createArenaProps,
+  damageArenaProp,
+} from '../../src/game/stages/stageProps';
 import { FightingAIController } from '../../src/game/ai/aiController';
 import {
   advanceTournamentBracket,
@@ -245,17 +258,22 @@ describe('Combat State Machine & Physics', () => {
 
 describe('AI Opponent & Save Sanitization', () => {
   it('AI generates valid InputFrame actions through the same contract', () => {
-    const ai = new FightingAIController('normal');
-    const p1 = createFighterEntity(1, getFighterById('kairo'), 300, 618, 1);
-    const p2 = createFighterEntity(2, getFighterById('viktor'), 700, 618, -1);
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const ai = new FightingAIController('normal');
+      const p1 = createFighterEntity(1, getFighterById('kairo'), 300, 618, 1);
+      const p2 = createFighterEntity(2, getFighterById('viktor'), 700, 618, -1);
 
-    const decision = ai.decide(p2, p1, 0.016);
-    expect(decision.left).toBe(true);
-    expect(typeof decision.punchPressed).toBe('boolean');
+      const decision = ai.decide(p2, p1, 0.016);
+      expect(decision.left).toBe(true);
+      expect(typeof decision.punchPressed).toBe('boolean');
 
-    const dummyStand = ai.decide(p2, p1, 0.016, 'stand');
-    expect(dummyStand.left).toBe(false);
-    expect(dummyStand.punch).toBe(false);
+      const dummyStand = ai.decide(p2, p1, 0.016, 'stand');
+      expect(dummyStand.left).toBe(false);
+      expect(dummyStand.punch).toBe(false);
+    } finally {
+      randomSpy.mockRestore();
+    }
   });
 
   it('safely recovers from corrupted or missing save payloads', () => {
@@ -729,5 +747,160 @@ describe('AI Opponent & Save Sanitization', () => {
       unlockedGallery: ['blaze', 'invalid_fighter', 'blaze'],
     });
     expect(clean.unlockedGallery).toEqual(['kairo', 'blaze']);
+  });
+
+  it('supports air blocking for high/mid attacks and overhead jump-ins against crouch-only block', () => {
+    const attacker = createFighterEntity(1, getFighterById('kairo'), 400, 500, 1);
+    attacker.grounded = false;
+    attacker.isAirAttack = true;
+
+    const airDef = createFighterEntity(2, getFighterById('akira'), 480, 500, -1);
+    airDef.grounded = false;
+    airDef.state = 'jump';
+    const holdBack = createEmptyInput();
+    holdBack.right = true; // Akira faces left
+
+    expect(isActivelyGuarding(airDef, holdBack, 'mid', true)).toBe(true);
+    expect(isActivelyGuarding(airDef, holdBack, 'low', false)).toBe(false);
+
+    // Jump-in air attack beats crouching-only back-block
+    const crouchDef = createFighterEntity(2, getFighterById('bruno'), 480, 618, -1);
+    crouchDef.state = 'crouch';
+    const crouchBack = createEmptyInput();
+    crouchBack.down = true;
+    crouchBack.right = true;
+    const hitEvt = applyHitToDefender(attacker, crouchDef, crouchBack, 'heavy_kick', 460, 540);
+    expect(hitEvt.blocked).toBe(false);
+    expect(hitEvt.airHit).toBe(true);
+  });
+
+  it('triggers Super Dash homing chase and air special hover cancel', () => {
+    const p1 = createFighterEntity(1, getFighterById('kairo'), 320, 618, 1);
+    p1.energy = 60;
+    let dashed = false;
+    const dashInput = createEmptyInput();
+    dashInput.superDashPressed = true;
+    dashInput.superDash = true;
+
+    stepFighterState(
+      p1,
+      dashInput,
+      820,
+      0.016,
+      true,
+      {
+        onSuperDash: () => {
+          dashed = true;
+        },
+      },
+      520,
+    );
+    expect(dashed).toBe(true);
+    expect(p1.superDashTimer).toBeGreaterThan(0);
+    expect(p1.energy).toBeCloseTo(60 - SUPER_DASH_COST, 0);
+    expect(p1.vx).toBeGreaterThan(400);
+
+    // Cancel airborne Super Dash straight into air special with hover stall
+    const spInput = createEmptyInput();
+    spInput.special = true;
+    spInput.specialPressed = true;
+    stepFighterState(p1, spInput, 820, 0.016, true, {}, 520);
+    expect(p1.activeAttack).toBe('special');
+    expect(p1.vy).toBeLessThanOrEqual(60);
+  });
+
+  it('activates Comeback Rage at <= 25% HP and multiplies damage by 1.2x', () => {
+    const p1 = createFighterEntity(1, getFighterById('blaze'), 400, 618, 1);
+    const p2Normal = createFighterEntity(2, getFighterById('kairo'), 470, 618, -1);
+    const p2Rage = createFighterEntity(2, getFighterById('kairo'), 470, 618, -1);
+
+    const normalHit = applyHitToDefender(p1, p2Normal, createEmptyInput(), 'heavy_kick', 450, 520);
+
+    p1.comboCount = 0;
+    p1.comboTimer = 0;
+    p1.hp = Math.floor(p1.config.maxHp * RAGE_HP_THRESHOLD);
+    let rageFired = false;
+    stepFighterState(p1, createEmptyInput(), p2Rage.x, 0.016, true, {
+      onRageActivate: () => {
+        rageFired = true;
+      },
+    });
+    expect(rageFired).toBe(true);
+    expect(p1.rageActive).toBe(true);
+
+    const rageHit = applyHitToDefender(p1, p2Rage, createEmptyInput(), 'heavy_kick', 450, 520);
+    expect(rageHit.damage).toBeGreaterThan(normalHit.damage);
+  });
+
+  it('spawns, overlaps, and shatters destructible arena corner props', () => {
+    const props = createArenaProps(STAGE_LIST[0]);
+    expect(props).toHaveLength(2);
+    expect(props[0].broken).toBe(false);
+
+    const hitProp = checkPropHitOverlap(
+      { x: props[0].x - 10, y: props[0].y - 50, width: 30, height: 30 },
+      props,
+    );
+    expect(hitProp).toBe(props[0]);
+
+    const first = damageArenaProp(props[0], 1);
+    expect(first.damaged).toBe(true);
+    expect(first.brokenNow).toBe(false);
+
+    const second = damageArenaProp(props[0], 1);
+    expect(second.brokenNow).toBe(true);
+    expect(props[0].broken).toBe(true);
+    expect(
+      checkPropHitOverlap(
+        { x: props[0].x - 10, y: props[0].y - 50, width: 30, height: 30 },
+        props,
+      ),
+    ).toBeNull();
+  });
+
+  it('records compact match replays and sanitizes/caps savedReplays storage', () => {
+    const recorder = new ReplayRecorder();
+    const p1 = createFighterEntity(1, getFighterById('kairo'), 390, 618, 1);
+    const p2 = createFighterEntity(2, getFighterById('akira'), 890, 618, -1);
+
+    for (let i = 0; i < 6; i++) {
+      p1.x += 12;
+      recorder.sample(0.1, 1, 99 - i, p1, p2, i === 0 ? 'FIGHT!' : undefined);
+    }
+    expect(recorder.getFrameCount()).toBe(6);
+
+    const saved = recorder.buildSavedReplay(
+      {
+        mode: 'versus',
+        difficulty: 'normal',
+        won: true,
+        winnerName: 'Kairo',
+        winnerId: 'kairo',
+        p1Id: 'kairo',
+        p2Id: 'akira',
+        score: 4800,
+        roundsWon: 2,
+        roundsLost: 0,
+        maxCombo: 3,
+        perfectRounds: 0,
+        survivalWins: 0,
+        arcadeCompleted: false,
+        stageId: 'waterfall_forest',
+        newHighScore: false,
+      },
+      'waterfall_forest',
+      'default',
+      'alt',
+    );
+    expect(saved).not.toBeNull();
+    expect(saved!.frames.length).toBe(6);
+    expect(saved!.title).toBe('Kairo vs Akira');
+
+    const overflow = Array.from({ length: MAX_SAVED_REPLAYS + 3 }, (_, idx) => ({
+      ...saved!,
+      id: `rep_${idx}`,
+    }));
+    const clean = sanitizeSavedReplays([...overflow, { bad: true }]);
+    expect(clean).toHaveLength(MAX_SAVED_REPLAYS);
   });
 });

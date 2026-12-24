@@ -3,6 +3,7 @@ import {
   ARENA_LEFT,
   ARENA_RIGHT,
   ATTACK_FRAME_DATA,
+  CORNER_HAZARD_BONUS_DMG,
   GAME_HEIGHT,
   GAME_WIDTH,
   MAX_DT,
@@ -33,6 +34,14 @@ import { FighterRenderer } from '../characters/fighterRenderer';
 import { ProjectileSystem } from '../characters/projectileSystem';
 import { EffectsManager } from '../effects/effectsManager';
 import { StageDecorator } from '../stages/stageDecorator';
+import {
+  checkPropHitOverlap,
+  createArenaProps,
+  damageArenaProp,
+  StagePropsRenderer,
+  type ArenaProp,
+} from '../stages/stageProps';
+import { ReplayRecorder } from '../combat/replayRecorder';
 import { FightingAIController } from '../ai/aiController';
 import {
   createEmptyInput,
@@ -54,6 +63,7 @@ import type {
   MatchResultSummary,
   PaletteVariant,
   PlayerKeyBindings,
+  SavedReplay,
   StageConfig,
   StageId,
   TrainingStats,
@@ -93,6 +103,11 @@ export class BattleScene extends Phaser.Scene {
   private projectiles!: ProjectileSystem;
   private effects!: EffectsManager;
   private stageDecorator!: StageDecorator;
+  private propsRenderer!: StagePropsRenderer;
+  private arenaProps: ArenaProp[] = [];
+  private propHitCooldown = { p1: 0, p2: 0 };
+  private replayRecorder = new ReplayRecorder();
+  private lastSavedReplay: SavedReplay | null = null;
   private hitboxGraphics!: Phaser.GameObjects.Graphics;
   private superBackdrop!: Phaser.GameObjects.Graphics;
   private keyboard!: KeyboardInputManager;
@@ -120,6 +135,8 @@ export class BattleScene extends Phaser.Scene {
   private p1GuardCrushes = 0;
   private p1WallBounces = 0;
   private p1Supers = 0;
+  private p1PropsBroken = 0;
+  private p1AirHits = 0;
   private versusBanter: { p1Line: string; p2Line: string } | undefined = undefined;
   private inputHistorySeq = 0;
   private lastInputSignature = '';
@@ -183,6 +200,11 @@ export class BattleScene extends Phaser.Scene {
     this.p1GuardCrushes = 0;
     this.p1WallBounces = 0;
     this.p1Supers = 0;
+    this.p1PropsBroken = 0;
+    this.p1AirHits = 0;
+    this.propHitCooldown = { p1: 0, p2: 0 };
+    this.replayRecorder.reset();
+    this.lastSavedReplay = null;
     this.inputHistorySeq = 0;
     this.lastInputSignature = '';
     this.dummyRecordedFrames = [];
@@ -231,8 +253,10 @@ export class BattleScene extends Phaser.Scene {
     topShade.fillGradientStyle(0x09080c, 0x09080c, 0x09080c, 0x09080c, 0.58, 0.58, 0, 0);
     topShade.fillRect(0, 0, GAME_WIDTH, 130);
 
-    // 2. Stage atmospheric layer
+    // 2. Stage atmospheric layer & destructible corner props
     this.stageDecorator = new StageDecorator(this, this.stageConfig);
+    this.arenaProps = createArenaProps(this.stageConfig);
+    this.propsRenderer = new StagePropsRenderer(this, 12);
 
     // 3. Fighters
     const p1Config = getFighterById(this.launch.p1Id);
@@ -422,6 +446,8 @@ export class BattleScene extends Phaser.Scene {
     this.p1.energy = MAX_ENERGY;
     this.p2.energy = MAX_ENERGY;
     this.projectiles.clear();
+    this.arenaProps = createArenaProps(this.stageConfig);
+    this.propsRenderer?.clearDebris();
     this.trainingStats.comboHits = 0;
     this.trainingStats.comboTotalDamage = 0;
     this.trainingStats.inputHistory = [];
@@ -478,6 +504,7 @@ export class BattleScene extends Phaser.Scene {
     this.projectiles?.destroy();
     this.effects?.destroy();
     this.stageDecorator?.destroy();
+    this.propsRenderer?.destroy();
     this.hitboxGraphics?.destroy();
     this.superBackdrop?.destroy();
     virtualTouchInput.clearAll();
@@ -535,6 +562,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.effects.update(dt);
+    this.propsRenderer.updateAndRender(this.arenaProps, dt);
 
     // Cinematic Super freeze pauses arena momentarily while backdrop & aura flash
     if (this.superFreezeTimer > 0) {
@@ -667,13 +695,33 @@ export class BattleScene extends Phaser.Scene {
           this.effects.spawnDustPuff(wallX, hitY + 55, 14);
           this.effects.screenFlash(0xfbbf24, 0.2, 0.1);
           this.effects.shake(0.018, 190);
-          this.effects.spawnCallout(
-            'WALL!',
-            wallX < GAME_WIDTH / 2 ? wallX + 68 : wallX - 68,
-            hitY - 26,
-            '#fde047',
-            '34px',
+          // Corner hazard: if an intact prop is on that wall, shatter it for bonus damage!
+          const cornerProp = this.arenaProps.find(
+            (p) => !p.broken && (wallX < GAME_WIDTH / 2 ? p.id === 'left' : p.id === 'right'),
           );
+          if (cornerProp) {
+            this.breakArenaProp(cornerProp, f.player === 1 ? this.p2 : this.p1, f);
+          } else {
+            this.effects.spawnCallout(
+              'WALL!',
+              wallX < GAME_WIDTH / 2 ? wallX + 68 : wallX - 68,
+              hitY - 26,
+              '#fde047',
+              '34px',
+            );
+          }
+        },
+        onSuperDash: (f: FighterEntity) => {
+          arcadeAudio.playSuperDash();
+          this.effects.spawnDustPuff(f.x, f.y, 10);
+          this.effects.screenFlash(0x38bdf8, 0.16, 0.08);
+          this.effects.spawnCallout('CHASE!', f.x, f.y - 196, '#7dd3fc', '28px');
+        },
+        onRageActivate: (f: FighterEntity) => {
+          arcadeAudio.playRageActivate();
+          this.effects.screenFlash(0xef4444, 0.26, 0.14);
+          this.effects.shake(0.012, 160);
+          this.effects.spawnCallout('RAGE BOOST!', f.x, f.y - 210, '#fca5a5', '34px');
         },
         onAttackStart: (f: FighterEntity, kind: string) => {
           const weapon = f.config.visual.weapon ?? 'none';
@@ -737,8 +785,8 @@ export class BattleScene extends Phaser.Scene {
         this.recordTrainingInput(p1Input);
       }
 
-      stepFighterState(this.p1, p1Input, this.p2.x, dt, combatEnabled, stepCallbacks);
-      stepFighterState(this.p2, p2Input, this.p1.x, dt, combatEnabled, stepCallbacks);
+      stepFighterState(this.p1, p1Input, this.p2.x, dt, combatEnabled, stepCallbacks, this.p2.y);
+      stepFighterState(this.p2, p2Input, this.p1.x, dt, combatEnabled, stepCallbacks, this.p1.y);
 
       // Pushbox separation
       resolvePushboxSeparation(this.p1, this.p2);
@@ -752,6 +800,42 @@ export class BattleScene extends Phaser.Scene {
 
       for (const evt of allEvents) {
         this.processHitEvent(evt);
+      }
+
+      // Check destructible arena prop hits by either fighter's active attack hitbox
+      this.propHitCooldown.p1 = Math.max(0, this.propHitCooldown.p1 - dt);
+      this.propHitCooldown.p2 = Math.max(0, this.propHitCooldown.p2 - dt);
+      if (this.propHitCooldown.p1 <= 0) {
+        const hb1 = getFighterHitbox(this.p1);
+        const hitProp1 = hb1 ? checkPropHitOverlap(hb1, this.arenaProps) : null;
+        if (hitProp1) {
+          this.propHitCooldown.p1 = 0.28;
+          const res = damageArenaProp(hitProp1, 1);
+          if (res.brokenNow) {
+            this.breakArenaProp(hitProp1, this.p1);
+          } else {
+            arcadeAudio.playHit(false);
+            this.effects.spawnHitSparks(hitProp1.x, hitProp1.y - 42, 0xfde047, 10, true);
+          }
+        }
+      }
+      if (this.propHitCooldown.p2 <= 0) {
+        const hb2 = getFighterHitbox(this.p2);
+        const hitProp2 = hb2 ? checkPropHitOverlap(hb2, this.arenaProps) : null;
+        if (hitProp2) {
+          this.propHitCooldown.p2 = 0.28;
+          const res = damageArenaProp(hitProp2, 1);
+          if (res.brokenNow) {
+            this.breakArenaProp(hitProp2, this.p2);
+          } else {
+            arcadeAudio.playHit(false);
+            this.effects.spawnHitSparks(hitProp2.x, hitProp2.y - 42, 0xfde047, 10, true);
+          }
+        }
+      }
+
+      if (!isPracticeMode) {
+        this.replayRecorder.sample(dt, this.roundNumber, this.timer, this.p1, this.p2, this.bannerText);
       }
 
       // Training & Combo Trials auto-refill and combo drop reset
@@ -792,6 +876,9 @@ export class BattleScene extends Phaser.Scene {
       this.phaseTimer += dt;
       stepFighterState(this.p1, p1Input, this.p2.x, dt, false);
       stepFighterState(this.p2, p2Input, this.p1.x, dt, false);
+      if (!isPracticeMode) {
+        this.replayRecorder.sample(dt, this.roundNumber, this.timer, this.p1, this.p2, this.bannerText);
+      }
 
       if (this.phaseTimer >= 2.25) {
         const p1WonMatch = this.p1.roundsWon >= this.launch.roundsToWin;
@@ -942,13 +1029,18 @@ export class BattleScene extends Phaser.Scene {
           isSuper ? 0.14 : 0.1,
         );
       }
+      if (evt.airHit && evt.attacker.player === 1) {
+        this.p1AirHits++;
+      }
       const prefix = evt.counterHit
         ? 'COUNTER! '
         : evt.juggled
           ? 'JUGGLE! '
-          : evt.comboCount >= 2
-            ? `${evt.comboCount} HIT · `
-            : '';
+          : evt.airHit
+            ? 'AIR! '
+            : evt.comboCount >= 2
+              ? `${evt.comboCount} HIT · `
+              : '';
       const label = `${prefix}-${evt.damage}`;
       this.effects.spawnCallout(
         label,
@@ -1092,6 +1184,8 @@ export class BattleScene extends Phaser.Scene {
     this.bannerText = `ROUND ${this.roundNumber}`;
     this.bannerSubtext = '';
     this.projectiles.clear();
+    this.arenaProps = createArenaProps(this.stageConfig);
+    this.propsRenderer?.clearDebris();
     this.ai.reset();
     resetFighterForRound(this.p1, 390, 1);
     resetFighterForRound(this.p2, 890, -1);
@@ -1150,10 +1244,66 @@ export class BattleScene extends Phaser.Scene {
       guardCrushes: this.p1GuardCrushes,
       wallBounces: this.p1WallBounces,
       superFinishers: this.p1Supers,
+      propsBroken: this.p1PropsBroken,
+      airHits: this.p1AirHits,
     };
+
+    if (this.launch.mode !== 'training' && this.launch.mode !== 'combo_trials') {
+      this.replayRecorder.sample(0, this.roundNumber, this.timer, this.p1, this.p2, this.bannerText, true);
+      this.lastSavedReplay = this.replayRecorder.buildSavedReplay(
+        summary,
+        this.stageConfig.id,
+        this.p1.paletteVariant,
+        this.p2.paletteVariant,
+      );
+    }
 
     this.emitHud();
     this.launch.onMatchEnd(summary);
+  }
+
+  public getLastReplay(): SavedReplay | null {
+    return this.lastSavedReplay;
+  }
+
+  private breakArenaProp(
+    prop: ArenaProp,
+    attacker: FighterEntity,
+    hazardVictim?: FighterEntity,
+  ): void {
+    prop.broken = true;
+    prop.hp = 0;
+    const dir = prop.id === 'left' ? 1 : -1;
+    this.propsRenderer.spawnBreakBurst(prop, dir);
+    arcadeAudio.playPropBreak();
+    this.effects.spawnHitSparks(prop.x, prop.y - 44, 0xf97316, 20, false);
+    this.effects.shake(0.014, 150);
+
+    attacker.energy = Math.min(MAX_ENERGY, attacker.energy + 12);
+    attacker.score += 300;
+    if (attacker.player === 1) this.p1PropsBroken++;
+
+    if (hazardVictim) {
+      hazardVictim.hp = Math.max(1, hazardVictim.hp - CORNER_HAZARD_BONUS_DMG);
+      hazardVictim.hitFlashTimer = 0.24;
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.09);
+      this.effects.screenFlash(0xf97316, 0.28, 0.14);
+      this.effects.spawnCallout(
+        `HAZARD! -${CORNER_HAZARD_BONUS_DMG}`,
+        prop.id === 'left' ? prop.x + 88 : prop.x - 88,
+        prop.y - 118,
+        '#fb923c',
+        '34px',
+      );
+    } else {
+      this.effects.spawnCallout(
+        'BREAK! +12 SP',
+        prop.id === 'left' ? prop.x + 76 : prop.x - 76,
+        prop.y - 98,
+        '#fde047',
+        '24px',
+      );
+    }
   }
 
   public getP1RemainingHp(): number {
@@ -1223,6 +1373,8 @@ export class BattleScene extends Phaser.Scene {
         isBlocking: this.p1.state === 'block',
         useAltPalette: this.p1.useAltPalette,
         paletteVariant: this.p1.paletteVariant,
+        rageActive: this.p1.rageActive,
+        superDashActive: this.p1.superDashTimer > 0,
       },
       p2: {
         id: this.p2.config.id,
@@ -1242,6 +1394,8 @@ export class BattleScene extends Phaser.Scene {
         isBlocking: this.p2.state === 'block',
         useAltPalette: this.p2.useAltPalette,
         paletteVariant: this.p2.paletteVariant,
+        rageActive: this.p2.rageActive,
+        superDashActive: this.p2.superDashTimer > 0,
       },
       training:
         this.launch.mode === 'training' || this.launch.mode === 'combo_trials'

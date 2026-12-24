@@ -14,6 +14,12 @@ import {
   MAX_ENERGY,
   MAX_GUARD,
   PARRY_WINDOW,
+  RAGE_ENERGY_REGEN_MULT,
+  RAGE_HP_THRESHOLD,
+  SUPER_DASH_COOLDOWN,
+  SUPER_DASH_COST,
+  SUPER_DASH_DURATION,
+  SUPER_DASH_SPEED,
   SUPER_ENERGY_COST,
   WALL_BOUNCE_MIN_VX,
   WALL_BOUNCE_VX,
@@ -94,6 +100,13 @@ export interface FighterEntity {
   prevBackHeld: boolean;
   wallBounceUsed: boolean;
   juggleCount: number;
+
+  // Air combat, Super Dash chase & Comeback Rage boost
+  isAirAttack: boolean;
+  superDashTimer: number;
+  superDashCooldown: number;
+  rageActive: boolean;
+  rageTriggeredOnce: boolean;
 }
 
 export function createFighterEntity(
@@ -150,6 +163,11 @@ export function createFighterEntity(
     prevBackHeld: false,
     wallBounceUsed: false,
     juggleCount: 0,
+    isAirAttack: false,
+    superDashTimer: 0,
+    superDashCooldown: 0,
+    rageActive: false,
+    rageTriggeredOnce: false,
   };
 }
 
@@ -196,6 +214,11 @@ export function resetFighterForRound(
   f.prevBackHeld = false;
   f.wallBounceUsed = false;
   f.juggleCount = 0;
+  f.isAirAttack = false;
+  f.superDashTimer = 0;
+  f.superDashCooldown = 0;
+  f.rageActive = false;
+  f.rageTriggeredOnce = false;
 }
 
 export function isAttackState(state: FighterPoseState): boolean {
@@ -267,6 +290,8 @@ export interface StepFighterCallbacks {
   onSuperTrigger?: (f: FighterEntity) => void;
   onLand?: (f: FighterEntity) => void;
   onWallBounce?: (f: FighterEntity, wallX: number, hitY: number) => void;
+  onSuperDash?: (f: FighterEntity) => void;
+  onRageActivate?: (f: FighterEntity) => void;
 }
 
 export function stepFighterState(
@@ -276,12 +301,22 @@ export function stepFighterState(
   dt: number,
   combatEnabled: boolean,
   callbacks: StepFighterCallbacks = {},
+  opponentY?: number,
 ): void {
   f.animTime += dt;
   f.stateTimer += dt;
   f.hitFlashTimer = Math.max(0, f.hitFlashTimer - dt);
   f.invulnerableTimer = Math.max(0, f.invulnerableTimer - dt);
   f.parryWindowTimer = Math.max(0, f.parryWindowTimer - dt);
+  f.superDashCooldown = Math.max(0, f.superDashCooldown - dt);
+
+  // Track Comeback Rage Boost at <= 25% HP
+  const inRage = f.hp > 0 && f.hp / f.config.maxHp <= RAGE_HP_THRESHOLD;
+  f.rageActive = inRage;
+  if (combatEnabled && inRage && !f.rageTriggeredOnce) {
+    f.rageTriggeredOnce = true;
+    callbacks.onRageActivate?.(f);
+  }
 
   // Track fresh block / back taps for Just-Frame Parry window
   const holdingBackNow =
@@ -329,7 +364,13 @@ export function stepFighterState(
       f.afterimages.splice(i, 1);
     }
   }
-  if (f.state === 'dash_forward' || f.state === 'dash_back' || f.state === 'special' || f.state === 'super') {
+  if (
+    f.state === 'dash_forward' ||
+    f.state === 'dash_back' ||
+    f.state === 'special' ||
+    f.state === 'super' ||
+    f.superDashTimer > 0
+  ) {
     f.afterimageTimer -= dt;
     if (f.afterimageTimer <= 0) {
       f.afterimageTimer = 0.032;
@@ -552,8 +593,23 @@ export function stepFighterState(
       f.activeAttack = null;
       f.attackHasHit = false;
       f.specialSpawned = false;
+      f.isAirAttack = false;
       f.state = f.grounded ? 'idle' : 'jump';
       f.stateTimer = 0;
+    }
+
+    // Allow Super Dash chase cancel out of a connected normal attack (e.g. launcher follow-up!)
+    const superDashReq = Boolean(input.superDashPressed || (input.run && input.heavyKickPressed));
+    if (
+      combatEnabled &&
+      superDashReq &&
+      f.attackHasHit &&
+      f.superDashCooldown <= 0 &&
+      f.energy >= SUPER_DASH_COST
+    ) {
+      startSuperDash(f, opponentX, opponentY ?? f.groundY, callbacks);
+      applyKinematics(f, dt, callbacks);
+      return;
     }
 
     applyKinematics(f, dt, callbacks);
@@ -562,8 +618,62 @@ export function stepFighterState(
 
   // Neutral movement / guard / attacks
   if (!combatEnabled) {
+    f.superDashTimer = 0;
     f.vx *= Math.max(0, 1 - dt * 12);
     if (f.grounded) f.state = 'idle';
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Active Super Dash homing chase (cancelable into air normals or specials at any time!)
+  if (f.superDashTimer > 0) {
+    f.superDashTimer = Math.max(0, f.superDashTimer - dt);
+    const targetY = opponentY ?? f.groundY;
+    const dx = opponentX - f.x;
+    const dy = (targetY - 30) - f.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (f.bufferedAttack) {
+      const want = f.bufferedAttack;
+      f.superDashTimer = 0;
+      if (want === 'super' && f.energy >= SUPER_ENERGY_COST) {
+        startAttack(f, 'super', callbacks);
+      } else if (want === 'ex_special' && f.energy >= EX_SPECIAL_COST) {
+        startAttack(f, 'ex_special', callbacks);
+      } else if (want === 'special' && f.energy >= f.config.specialCost) {
+        startAttack(f, 'special', callbacks);
+      } else if (want !== 'throw') {
+        startAttack(f, want, callbacks);
+      }
+      applyKinematics(f, dt, callbacks);
+      return;
+    }
+
+    if (dist < 96 || f.superDashTimer <= 0) {
+      f.superDashTimer = 0;
+      f.vx *= 0.42;
+      f.vy = Math.min(f.vy, -80);
+      f.state = f.grounded ? 'idle' : 'jump';
+      f.stateTimer = 0;
+    } else {
+      f.facing = dx >= 0 ? 1 : -1;
+      f.vx = (dx / dist) * SUPER_DASH_SPEED;
+      f.vy = Math.max(-520, Math.min(460, (dy / dist) * SUPER_DASH_SPEED * 0.72));
+      f.state = 'dash_forward';
+    }
+    applyKinematics(f, dt, callbacks);
+    return;
+  }
+
+  // Trigger Super Dash chase from neutral or mid-air
+  const triggerSuperDash = Boolean(input.superDashPressed || (input.run && input.heavyKickPressed));
+  if (
+    triggerSuperDash &&
+    f.superDashCooldown <= 0 &&
+    f.energy >= SUPER_DASH_COST &&
+    (canStartAction(f.state) || !f.grounded)
+  ) {
+    startSuperDash(f, opponentX, opponentY ?? f.groundY, callbacks);
     applyKinematics(f, dt, callbacks);
     return;
   }
@@ -604,9 +714,14 @@ export function stepFighterState(
     }
   }
 
-  // Air control
+  // Air control (with air blocking when holding back or explicit block button)
   if (!f.grounded) {
-    f.state = 'jump';
+    const holdingBackAir = (f.facing === 1 && input.left) || (f.facing === -1 && input.right);
+    if (input.block || holdingBackAir) {
+      f.state = 'block';
+    } else {
+      f.state = 'jump';
+    }
     applyKinematics(f, dt, callbacks);
     return;
   }
@@ -711,11 +826,47 @@ export function stepFighterState(
     f.state = 'idle';
   }
 
-  // Slow passive energy recovery and guard regeneration when fighting
-  f.energy = Math.min(MAX_ENERGY, f.energy + dt * 1.5);
+  // Slow passive energy recovery (accelerated by Comeback Rage) and guard regeneration
+  const energyRegenMult = f.rageActive ? RAGE_ENERGY_REGEN_MULT : 1;
+  f.energy = Math.min(MAX_ENERGY, f.energy + dt * 1.5 * energyRegenMult);
   f.guard = Math.min(MAX_GUARD, f.guard + dt * GUARD_REGEN_RATE);
 
   applyKinematics(f, dt, callbacks);
+}
+
+function startSuperDash(
+  f: FighterEntity,
+  opponentX: number,
+  opponentY: number,
+  callbacks: StepFighterCallbacks,
+): void {
+  f.energy = Math.max(0, f.energy - SUPER_DASH_COST);
+  f.superDashTimer = SUPER_DASH_DURATION;
+  f.superDashCooldown = SUPER_DASH_COOLDOWN;
+  f.activeAttack = null;
+  f.attackHasHit = false;
+  f.specialSpawned = false;
+  f.isAirAttack = false;
+  f.bufferedAttack = null;
+  f.bufferedTimer = 0;
+  f.state = 'dash_forward';
+  f.stateTimer = 0;
+  f.afterimageTimer = 0;
+  f.squashX = 1.2;
+  f.squashY = 0.84;
+
+  const dx = opponentX - f.x;
+  const dy = (opponentY - 40) - f.y;
+  const dist = Math.max(1, Math.hypot(dx, dy));
+  f.facing = dx >= 0 ? 1 : -1;
+  f.vx = (dx / dist) * SUPER_DASH_SPEED;
+  if (f.grounded) {
+    f.grounded = false;
+    f.vy = Math.min(-180, (dy / dist) * SUPER_DASH_SPEED * 0.65);
+  } else {
+    f.vy = Math.max(-460, Math.min(360, (dy / dist) * SUPER_DASH_SPEED * 0.72));
+  }
+  callbacks.onSuperDash?.(f);
 }
 
 function startAttack(
@@ -750,6 +901,8 @@ function startAttack(
   f.activeAttack = kind;
   f.attackHasHit = false;
   f.specialSpawned = false;
+  f.isAirAttack = !f.grounded;
+  f.superDashTimer = 0;
   f.state = kind === 'ex_special' ? 'special' : kind;
   f.stateTimer = 0;
   f.bufferedAttack = null;
@@ -765,6 +918,7 @@ function startAttack(
       f.vx = f.facing * 145;
       f.vy = -510;
       f.grounded = false;
+      f.isAirAttack = false;
     }
     if (kind === 'special' || kind === 'ex_special' || kind === 'super') {
       const mult = kind === 'super' ? 1.25 : kind === 'ex_special' ? 1.18 : 1;
@@ -775,6 +929,10 @@ function startAttack(
           ? f.facing * 420
           : f.facing * 130) * mult;
     }
+  } else if (kind === 'special' || kind === 'ex_special' || kind === 'super') {
+    // Crisp aerial special hover stall for stylish air combo enders
+    f.vy = Math.min(f.vy, 60);
+    f.vx = f.facing * (kind === 'super' ? 250 : 200);
   }
 
   callbacks.onAttackStart?.(f, kind);
@@ -822,7 +980,8 @@ function applyKinematics(
   f.x = Math.max(ARENA_LEFT, Math.min(ARENA_RIGHT, f.x));
 
   if (!f.grounded || f.vy !== 0) {
-    f.vy += GRAVITY * dt;
+    const gravMult = f.superDashTimer > 0 ? 0.18 : 1;
+    f.vy += GRAVITY * gravMult * dt;
     f.y += f.vy * dt;
     if (f.y >= f.groundY) {
       f.y = f.groundY;
@@ -831,7 +990,9 @@ function applyKinematics(
       f.grounded = true;
       f.wallBounceUsed = false;
       f.juggleCount = 0;
-      if (f.state === 'jump') {
+      f.isAirAttack = false;
+      f.superDashTimer = 0;
+      if (f.state === 'jump' || f.state === 'block') {
         f.state = 'idle';
         f.stateTimer = 0;
       }
@@ -848,9 +1009,28 @@ export function isActivelyGuarding(
   defender: FighterEntity,
   defenderInput: InputFrame,
   hitHeight: 'high' | 'mid' | 'low',
+  isAirAttack = false,
 ): boolean {
   if (defender.invulnerableTimer > 0) return false;
-  if (!defender.grounded) return false;
+
+  const holdingBack =
+    (defender.facing === 1 && defenderInput.left) ||
+    (defender.facing === -1 && defenderInput.right);
+  const explicitBlock = defenderInput.block || defender.state === 'block';
+
+  // Air blocking: can guard high/mid/air attacks while airborne, but never low attacks
+  if (!defender.grounded) {
+    if (
+      defender.state !== 'jump' &&
+      defender.state !== 'block' &&
+      defender.state !== 'dash_back'
+    ) {
+      return false;
+    }
+    if (hitHeight === 'low') return false;
+    return explicitBlock || holdingBack;
+  }
+
   if (
     defender.state !== 'block' &&
     defender.state !== 'walk_back' &&
@@ -860,12 +1040,12 @@ export function isActivelyGuarding(
     return false;
   }
 
-  const holdingBack =
-    (defender.facing === 1 && defenderInput.left) ||
-    (defender.facing === -1 && defenderInput.right);
-  const explicitBlock = defenderInput.block || defender.state === 'block';
-
   if (!explicitBlock && !holdingBack) return false;
+
+  // Jump-in air attacks act as overheads and beat crouching-only back-block
+  if (isAirAttack && defender.state === 'crouch' && !explicitBlock) {
+    return false;
+  }
 
   // Low kicks bypass standing-only block unless crouching or explicit block button
   if (hitHeight === 'low' && !explicitBlock && !defenderInput.down) {

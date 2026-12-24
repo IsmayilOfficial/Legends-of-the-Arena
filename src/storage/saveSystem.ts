@@ -1,6 +1,7 @@
 import { FIGHTER_ROSTER } from '../data/characters/roster';
 import { STAGE_LIST } from '../data/stages/stages';
 import { SAVE_STORAGE_KEY, SAVE_VERSION } from '../game/config/constants';
+import { sanitizeSavedReplays } from '../game/combat/replayRecorder';
 import type {
   Difficulty,
   FighterId,
@@ -47,6 +48,7 @@ export function createDefaultSaveData(): SaveData {
     totalLosses: 0,
     bestSurvivalStreak: 0,
     highScores: [],
+    savedReplays: [],
     settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -210,6 +212,7 @@ export function sanitizeSaveData(raw: unknown): SaveData {
       Math.floor(typeof obj.bestSurvivalStreak === 'number' ? obj.bestSurvivalStreak : 0),
     ),
     highScores,
+    savedReplays: sanitizeSavedReplays(obj.savedReplays),
     settings: {
       musicVolume: clamp(rawSettings.musicVolume, 0, 1, defaults.settings.musicVolume),
       sfxVolume: clamp(rawSettings.sfxVolume, 0, 1, defaults.settings.sfxVolume),

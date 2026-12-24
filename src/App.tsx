@@ -8,6 +8,7 @@ import {
   getFighterById,
 } from './data/characters/roster';
 import { STAGE_LIST } from './data/stages/stages';
+import { MAX_SAVED_REPLAYS } from './game/config/constants';
 import { arcadeAudio } from './game/audio/audioEngine';
 import { arcadeAnnouncer } from './game/audio/announcer';
 import {
@@ -32,6 +33,7 @@ import type {
   MatchResultSummary,
   PaletteVariant,
   SaveData,
+  SavedReplay,
   StageId,
   TrainingStats,
 } from './game/types';
@@ -57,6 +59,7 @@ import { LoadingScreen } from './ui/screens/LoadingScreen';
 import { MainMenuScreen } from './ui/screens/MainMenuScreen';
 import { MusicJukeboxScreen } from './ui/screens/MusicJukeboxScreen';
 import { PauseModal } from './ui/screens/PauseModal';
+import { ReplayTheaterScreen } from './ui/screens/ReplayTheaterScreen';
 import { ResultModal } from './ui/screens/ResultModal';
 import { SettingsScreen } from './ui/screens/SettingsScreen';
 import { StageSelectScreen } from './ui/screens/StageSelectScreen';
@@ -84,6 +87,8 @@ export default function App() {
   const [activeMatchKey, setActiveMatchKey] = useState(0);
   const [battleOpponentId, setBattleOpponentId] = useState<FighterId>('akira');
   const [battleStageId, setBattleStageId] = useState<StageId>('waterfall_forest');
+  const [pendingReplay, setPendingReplay] = useState<SavedReplay | null>(null);
+  const [replaySaved, setReplaySaved] = useState(false);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<ArenaGameController | null>(null);
@@ -157,6 +162,8 @@ export default function App() {
     setHud(null);
     setPaused(false);
     setResult(null);
+    setPendingReplay(null);
+    setReplaySaved(false);
     setShowArcadeEnding(false);
   }, []);
 
@@ -250,6 +257,8 @@ export default function App() {
       if (summary.arcadeCompleted) {
         setShowArcadeEnding(true);
       }
+      setPendingReplay(controllerRef.current?.getLastReplay() ?? null);
+      setReplaySaved(false);
       setResult({ ...summary, newHighScore: isNewBest });
     },
     [],
@@ -276,6 +285,8 @@ export default function App() {
       setCarryScore(params.scoreCarry);
       setCarryHp(params.hpCarry);
       setResult(null);
+      setPendingReplay(null);
+      setReplaySaved(false);
       setPaused(false);
       setScreen('battle');
       setActiveMatchKey((k) => k + 1);
@@ -598,6 +609,7 @@ export default function App() {
           arcadeVictories={save.arcadeVictories}
           bestSurvivalStreak={save.bestSurvivalStreak}
           unlockedGalleryCount={save.unlockedGallery?.length ?? 1}
+          savedReplaysCount={save.savedReplays?.length ?? 0}
           onToggleMute={toggleMute}
           onQuickPlay={handleQuickPlay}
           onSelectMode={(selectedMode) => {
@@ -616,6 +628,10 @@ export default function App() {
           onOpenGallery={() => {
             arcadeAudio.playMenuClick();
             setScreen('gallery');
+          }}
+          onOpenReplays={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('replays');
           }}
           onOpenSettings={() => {
             arcadeAudio.playMenuClick();
@@ -786,6 +802,23 @@ export default function App() {
         />
       )}
 
+      {screen === 'replays' && (
+        <ReplayTheaterScreen
+          replays={save.savedReplays ?? []}
+          onDeleteReplay={(id) => {
+            arcadeAudio.playMenuClick();
+            updateSave((prev) => ({
+              ...prev,
+              savedReplays: (prev.savedReplays ?? []).filter((r) => r.id !== id),
+            }));
+          }}
+          onBack={() => {
+            arcadeAudio.playMenuClick();
+            setScreen('menu');
+          }}
+        />
+      )}
+
       {screen === 'high_scores' && (
         <HighScoresScreen
           save={save}
@@ -884,6 +917,21 @@ export default function App() {
               hasNextArcadeStage={
                 mode === 'arcade' && result.won && arcadeStageIndex + 1 < arcadeLadder.length
               }
+              canSaveReplay={pendingReplay !== null}
+              replaySaved={replaySaved}
+              onSaveReplay={() => {
+                if (!pendingReplay || replaySaved) return;
+                arcadeAudio.playMenuConfirm();
+                updateSave((prev) => ({
+                  ...prev,
+                  savedReplays: [pendingReplay, ...(prev.savedReplays ?? [])].slice(
+                    0,
+                    MAX_SAVED_REPLAYS,
+                  ),
+                }));
+                setReplaySaved(true);
+                setNewlyUnlockedToasts([`Saved Replay: ${pendingReplay.title}`]);
+              }}
               onContinueNext={handleContinueNext}
               onRematch={handleRestartMatch}
               onChangeFighter={() => {

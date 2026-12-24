@@ -61,26 +61,30 @@
 
 | Section | What You See | System Demonstrated |
 | :--- | :--- | :--- |
-| **1. Main Menu, Tournament & Combo Trials** | Refreshed menu featuring **TOURNAMENT** and **COMBO TRIALS** modes alongside **8-fighter bracket**, **Achievements** grid, and **24 Guided Combo Trials** | `MainMenuScreen.tsx`, `TournamentBracketScreen.tsx`, `ComboTrialsScreen.tsx` |
-| **2. Live Tournament Battle — Waterfall Forest** | **Kairo vs. Viktor** (`R1 · TOURNAMENT`) with dual `SP` and `GRD` (Guard Crush) meters, weapon strikes, and dynamic damage trails | `combatResolver.ts`, `fighterRenderer.ts`, `BattleHud.tsx` |
-| **3. Guided Combo Trial & EX Specials** | **Kairo vs. Akira** on Mountain Dojo with the live **`EX Dragon Surge`** step checklist, **`EX READY` / `SUPER MAX`** meter states, golden EX afterimages, and Web Speech arcade announcer | `comboTrials.ts`, `announcer.ts`, `stateMachine.ts`, `BattleHud.tsx` |
-| **4. Updated Move List & Settings** | In-game Move List featuring **EX Specials (`50 SP`)**, **Super Finishers (`100 SP`)**, **Parry**, plus **Settings** with **Arcade Announcer (Voice)** toggle and **Custom P1 Key Bindings** | `MoveListPanel.tsx`, `SettingsScreen.tsx`, `gamepadManager.ts` |
+| **1. Main Menu, Character Select & Fighter Gallery** | Refreshed menu featuring **Gallery (`8/8`)**, **Replays (`2`)**, **Jukebox**, and **`N Super Dash`** hint; **4-angle turnaround sprite sheets** & live animated **Victory Pose** stage | `MainMenuScreen.tsx`, `GalleryScreen.tsx`, `gallerySpriteRenderer.ts` |
+| **2. Match Replay Theater & Slow-Mo Scrubber** | **Kairo vs. Blaze** replay scrubbed to frame `63/108` at **`0.5×` speed**, showcasing pulsing **`RAGE`** aura, **`SUPER DASH CHASE!`** streak, and synced HP/SP/GRD bars | `ReplayTheaterScreen.tsx`, `replayRecorder.ts` |
+| **3. Live Battle — Corner Props & Super Dash Chase** | **Kairo vs. Blaze** on Waterfall Forest with **destructible wooden corner barrels**, live **`CHASE!`** Super Dash homings, **`EX READY`** gauge, and updated Input History Ribbon | `BattleScene.ts`, `stageProps.ts`, `stateMachine.ts`, `fighterRenderer.ts` |
+| **4. Updated Move List** | In-game Move List featuring **Super Dash (`N`)**, **Air Combat & Air Block**, **Rage Boost (`≤ 25% HP`)**, **Corner Hazards**, **EX Specials (`50 SP`)**, and **Super Finishers (`100 SP`)** | `MoveListPanel.tsx`, `combatResolver.ts` |
 
-> *Note on headless recording speed:* The captured GIF/MP4 walkthrough was recorded in headless Chromium under software WebGL (SwiftShader) and sped up to reflect normal 60 FPS arcade pacing.
+> *Note on headless recording speed:* The captured GIF/MP4 walkthrough was rendered in headless Chromium under software WebGL (SwiftShader) and assembled at crisp 10 FPS arcade pacing (`960×540` H.264 MP4 + `760×428` palette-optimized GIF).
 
 ---
 
 ## Screenshots
 
-| Main Menu (Tournament & Combo Trials) | Character Select (Mirror Match ALT Palette) |
+| Main Menu (Gallery, Replays & Super Dash) | Character Select (Mirror Match ALT Palette) |
 | :---: | :---: |
-| <img src="docs/media/01_main_menu.png" alt="Main Menu with Tournament and Combo Trials buttons" width="100%" /> | <img src="docs/media/02_character_select.png" alt="Character Select Screen with Kairo ALT palette preview" width="100%" /> |
+| <img src="docs/media/01_main_menu.png" alt="Main Menu with Gallery, Replays, Tournament, Combo Trials, and Super Dash control hint" width="100%" /> | <img src="docs/media/02_character_select.png" alt="Character Select Screen with fighter roster and palettes" width="100%" /> |
+| **Match Replay Theater (Slow-Mo Scrubber & Rage Aura)** | **Super Dash Chase & Destructible Corner Props** |
+| <img src="docs/media/17_replay_theater.png" alt="Match Replay Theater playing Kairo vs Blaze at 0.5x speed with Rage Boost and Super Dash Chase" width="100%" /> | <img src="docs/media/14_battle_super_dash.png" alt="Kairo launching a live Super Dash Chase toward Blaze on Waterfall Forest with corner barrels" width="100%" /> |
+| **Fighter Gallery — Turnaround Sprite Sheet** | **Fighter Gallery — Animated Victory Pose** |
+| <img src="docs/media/15_gallery_turnaround.png" alt="Fighter Gallery 4-angle orthographic turnaround sheet and combat keyframes for Kairo" width="100%" /> | <img src="docs/media/16_gallery_victory_pose.png" alt="Fighter Gallery live animated victory pose stage for Kairo" width="100%" /> |
+| **Live Battle — Waterfall Forest (Corner Props)** | **Updated Move List (Super Dash, Air Combat, Rage)** |
+| <img src="docs/media/04_battle_waterfall.png" alt="Kairo vs Blaze Round 1 in Waterfall Forest with destructible corner barrel props" width="100%" /> | <img src="docs/media/08_move_list.png" alt="In-game fighter move list panel with Super Dash, Air Combat, Rage Boost, Corner Hazards, EX Special, and Super Finisher" width="100%" /> |
 | **8-Fighter Tournament Bracket** | **Guided Combo Trials (24 Trials)** |
 | <img src="docs/media/10_tournament_bracket.png" alt="8-fighter single-elimination Tournament Bracket screen" width="100%" /> | <img src="docs/media/11_combo_trials.png" alt="Guided Combo Trials selector showing Kairo's trials" width="100%" /> |
-| **Live Tournament Battle — Waterfall Forest** | **Live Combo Trial & Step Checklist** |
-| <img src="docs/media/04_battle_waterfall.png" alt="Kairo vs Viktor Tournament Round 1 in Waterfall Forest" width="100%" /> | <img src="docs/media/12_combo_trial_battle.png" alt="Kairo vs Akira Combo Trial EX Dragon Surge with live checklist" width="100%" /> |
-| **In-Game Move List (EX Special & Super)** | **Settings (Announcer Toggle & Custom P1 Keys)** |
-| <img src="docs/media/08_move_list.png" alt="In-game fighter move list panel with EX Special and Super Finisher" width="100%" /> | <img src="docs/media/06_settings.png" alt="Settings screen with Arcade Announcer toggle and Custom P1 Key Bindings" width="100%" /> |
+| **Live Combo Trial & Step Checklist** | **Settings (Announcer Toggle & Custom P1 Keys)** |
+| <img src="docs/media/12_combo_trial_battle.png" alt="Kairo vs Akira Combo Trial EX Dragon Surge with live checklist" width="100%" /> | <img src="docs/media/06_settings.png" alt="Settings screen with Arcade Announcer toggle and Custom P1 Key Bindings" width="100%" /> |
 | **High Scores & Achievements Grid** | **Pre-Fight Versus Card & Rival Banter** |
 | <img src="docs/media/13_achievements.png" alt="High Scores stats and unlockable Achievements trophy grid" width="100%" /> | <img src="docs/media/09_versus_card.png" alt="Blaze vs Akira pre-fight Versus Card with rival banter" width="100%" /> |
 | **Stage Select (5 Arenas)** | **Super Finisher & Input History Ribbon (Training)** |
@@ -137,35 +141,38 @@ src/
 │   ├── types.ts                   # Shared TypeScript interfaces & unions
 │   ├── config/constants.ts        # Logical resolution (1280×720), gravity, EX/parry/guard/counter/wall constants, frame data
 │   ├── combat/
-│   │   ├── stateMachine.ts        # Movement, dashes, parry window, guard regen, wall bounce, EX/super cancels, hitstun, buffering
+│   │   ├── stateMachine.ts        # Movement, dashes, Super Dash chase, air combat/block, Rage Boost, parry, guard regen, wall bounce, cancels
 │   │   ├── hitbox.ts              # Dynamic hurtbox/hitbox geometry (full airborne juggle hurtbox) & AABB test
-│   │   ├── frameData.ts           # 60 FPS Training frame advantage calculator & custom palette unlock evaluator
-│   │   └── combatResolver.ts      # Parry, Guard Crush, counter-hit 1.25×, air juggles, damage scaling, chip dmg, pushboxes
+│   │   ├── frameData.ts           # 60 FPS Training frame advantage calculator & custom palette/Gallery unlock evaluators
+│   │   ├── replayRecorder.ts      # Compact 15 Hz match replay recorder, builder & storage sanitizer (up to 6 saved replays)
+│   │   └── combatResolver.ts      # Parry, Guard Crush, Rage 1.2× dmg, counter-hit 1.25×, air juggles, damage scaling, chip dmg, pushboxes
 │   ├── tournament/bracket.ts      # 8-fighter single-elimination Tournament Bracket engine & CPU simulation
 │   ├── ai/aiController.ts         # Easy / Normal / Hard AI outputting identical InputFrame
 │   ├── input/
-│   │   ├── inputManager.ts        # Customizable P1/P2 keyboard bindings, multi-touch virtual store, edge merging
+│   │   ├── inputManager.ts        # Customizable P1/P2 keyboard bindings (incl. Super Dash), multi-touch virtual store, edge merging
 │   │   └── gamepadManager.ts      # Web Gamepad API adapter (Xbox / PlayStation / Fightsticks)
 │   ├── characters/
-│   │   ├── fighterRenderer.ts     # Articulated cel-shaded fighter rig renderer (incl. gold EX/Super afterimages)
+│   │   ├── fighterRenderer.ts     # Articulated cel-shaded rig (Rage aura, Super Dash speed cone, jump-in tuck, gold EX afterimages)
 │   │   ├── gallerySpriteRenderer.ts # 4-angle turnaround sprite sheet & animated victory pose Canvas 2D renderer
 │   │   └── projectileSystem.ts    # Object-pooled special, EX & super finisher projectiles
 │   ├── effects/effectsManager.ts  # Pooled hit sparks, dust puffs, screen flash, callouts
-│   ├── stages/stageDecorator.ts   # Per-stage live atmospheric particle/lighting layer
+│   ├── stages/
+│   │   ├── stageDecorator.ts      # Per-stage live atmospheric particle/lighting layer
+│   │   └── stageProps.ts          # Destructible corner props (barrels, braziers, crates, vases, drums) & corner hazard debris
 │   ├── audio/
-│   │   ├── audioEngine.ts         # Procedural stage music, Jukebox track metadata, ambiance beds, weapon/parry/super SFX
+│   │   ├── audioEngine.ts         # Procedural stage music, Jukebox track metadata, ambiance beds, Super Dash/Rage/Prop SFX
 │   │   └── announcer.ts           # Web Speech arcade announcer (Round, Fight, K.O., Parry, EX, Super, Trial Clear)
 │   ├── scenes/
 │   │   ├── BootScene.ts           # Preloads all 5 stage textures into Phaser cache
-│   │   └── BattleScene.ts         # 60 FPS loop, Versus intro, Combo Trials validator, Training dummy recorder, slow-mo K.O.
+│   │   └── BattleScene.ts         # 60 FPS loop, corner hazards, replay sampling, Versus intro, Combo Trials, dummy recorder, slow-mo K.O.
 │   └── systems/gameController.ts  # Clean React <-> Phaser bridge (isolated canvas host)
 ├── platform/mobile/capacitor.ts   # Native detection, landscape fullscreen, back button
-├── storage/saveSystem.ts          # Versioned localStorage save, achievements, custom palettes, Gallery dossiers, Jukebox BGM & custom keys
+├── storage/saveSystem.ts          # Versioned localStorage save, replays, achievements, custom palettes, Gallery dossiers, Jukebox & custom keys
 └── ui/
-    ├── components/                # ArcadeLogo, FighterPortrait, BattleHud (HP/SP/GRD/Frame Data/Trial checklist), VersusCardOverlay, MoveListPanel, VirtualControls, CrtOverlay
-    └── screens/                   # Loading, MainMenu, CharacterSelect, StageSelect, TournamentBracket, ComboTrials, Gallery, MusicJukebox, ArcadeEndingModal, Pause, Result, Settings, HighScores
+    ├── components/                # ArcadeLogo, FighterPortrait, BattleHud (HP/SP/GRD/RAGE/Frame Data/Trial checklist), VersusCardOverlay, MoveListPanel, VirtualControls, CrtOverlay
+    └── screens/                   # Loading, MainMenu, CharacterSelect, StageSelect, TournamentBracket, ComboTrials, Gallery, ReplayTheater, MusicJukebox, ArcadeEndingModal, Pause, Result, Settings, HighScores
 docs/media/                        # Captured screenshots, gameplay GIF & MP4 walkthrough
-tests/unit/combat.test.ts          # 30 Vitest unit tests (gallery, lore, frame data, custom palettes, jukebox, EX specials, combo trials, combat, save)
+tests/unit/combat.test.ts          # 35 Vitest unit tests (air combat, super dash, rage, props, replays, gallery, frame data, palettes, jukebox, combat, save)
 ```
 
 ### Data Flow Diagram
@@ -232,6 +239,10 @@ In `src/game/combat/stateMachine.ts` and `src/game/combat/combatResolver.ts`, fi
 - **EX Specials (`→ + U` / `50 SP`)**: Pressing **Forward + Special** with at least `50 SP` triggers an enhanced **EX Special** — faster `0.11s` startup, `29` base dmg (`7` chip), `36` guard damage, `0.14s` invulnerability, brighter **golden projectiles** (`1.28×` speed & radius), boosted lunge momentum, and golden afterimage trails. The SP meter switches to **`EX READY`** at `≥ 50 SP`.
 - **Max-Meter Super Finishers (`100 SP`)**: Pressing `B` (or `S + U`, touch `MAX`, gamepad `LT / RT`) at full meter freezes the arena behind a dark cinematic backdrop, grants `0.28s` startup invulnerability, and unleashes each fighter's signature **Super Finisher** (`38` base dmg, oversized gold projectile/rush).
 - **Slow-Motion K.O. & Camera Punch-In**: Round-ending K.O.s trigger `1.05s` of time-dilation (`0.24×` simulation speed) paired with a smooth viewport-clamped `1.24×` camera zoom and bass-drop audio.
+- **Jump-In Air Attacks & Air Blocking**: Airborne strikes tuck the fighter's leg visually and act as **overhead jump-ins** that beat crouching-only back-block. Defenders mid-air can hold **Back** or **Block** to **Air Block** non-low attacks safely.
+- **Super Dash Homing Chase (`N` / `Run + HK` / `15 SP`)**: Launches a high-speed cyan/gold homing chase toward airborne or retreating opponents under reduced gravity (`0.18×`). Cancel straight out of Super Dash into air normals or **Air Specials** (which briefly hover-stall for juicy aerial extensions).
+- **Destructible Arena Props & Corner Hazards (`src/game/stages/stageProps.ts`)**: Every arena spawns two destructible corner props (*barrels, braziers, crates, vases, or drums*, `2 HP` each). Shattering a prop awards bonus SP and erupts flying debris; **wall-bouncing an opponent into an intact corner prop** triggers a **`HAZARD!`** bonus (`+8 dmg`, `+12 SP`, `+300` score).
+- **Comeback Rage Boost (`≤ 25% HP`)**: Dropping to 25% HP or lower ignites a pulsing crimson **Rage** aura and HUD badge, boosting attack damage by **`1.2×`** and passive SP regeneration by **`1.8×`** for dramatic turnarounds.
 - **Normal-to-Normal, Special, EX & Super Cancels**: `punch` cancels into `light_kick`, `heavy_kick`, `uppercut`, or `sweep`; `light_kick` cancels into `heavy_kick`, `uppercut`, or `sweep`. Any landed normal cancels straight into a **Special Attack**, **EX Special**, or **Super Finisher** when meter allows.
 - **Delta Clamping**: `BattleScene.update()` clamps `dt = Math.min(rawDeltaMs / 1000, 0.05)` so switching browser tabs never teleports fighters through the floor or arena walls.
 
@@ -297,7 +308,8 @@ Every fighter supports **three distinct colorways** selectable directly on `Char
   - **Turnaround Sprite Sheets**: 4 orthographic angles (`Front`, `3/4 Right`, `Back`, `3/4 Left`) + 6 keyframe combat poses (`Idle`, `Strike`, `Kick`, `Anti-Air`, `Special`, `Victory`) with blueprint grid toggle, palette switcher, and PNG export.
   - **Live Animated Victory Poses**: 60 FPS interactive pose stage with fighter-specific victory animations, `0.5×` slow-motion toggle, mirror flip, frame inspection, and victory fanfare audio preview.
   - **Lore & Bio Dossiers**: Full character biographies, fighting styles, measurements, rival quotes, and Arcade Champion epilogues.
-- **Versioned Save System (`src/storage/saveSystem.ts`)**: Persists settings (including `announcerEnabled` & `jukeboxTrackOverride`), **custom P1 keyboard bindings**, **unlocked & selected fighter palettes**, **unlocked Gallery dossiers**, **completed Combo Trial IDs**, selected fighters/stage, Arcade & Tournament victories, unlocked achievements, win/loss totals, best Survival streak, and the top 12 High Scores under `legends_of_the_arena_save_v1`. `sanitizeSaveData()` validates and clamps every field so corrupted or outdated `localStorage` data never crashes the app.
+- **Match Replay Saver & Theater (`src/game/combat/replayRecorder.ts`, `ReplayTheaterScreen.tsx`)**: Non-practice matches are sampled compactly at `~15 Hz` (up to `900` frames). Click **`SAVE REPLAY`** on the Result screen to keep up to **6** matches locally under `savedReplays`. Open **Replays (`X/6`)** from the Main Menu to review matches over the full stage backdrop with **Play/Pause (`Space`)**, **`-1`/`+1` frame stepping (`←`/`→`)**, **`0.25×` / `0.5×` / `1×` / `2×` speed pills**, a live timeline scrubber, synced HP/SP/GRD/RAGE bars, Super Dash streaks, and Rage auras.
+- **Versioned Save System (`src/storage/saveSystem.ts`)**: Persists settings (including `announcerEnabled` & `jukeboxTrackOverride`), **custom P1 keyboard bindings**, **unlocked & selected fighter palettes**, **unlocked Gallery dossiers**, **saved match replays (up to 6)**, **completed Combo Trial IDs**, selected fighters/stage, Arcade & Tournament victories, unlocked achievements, win/loss totals, best Survival streak, and the top 12 High Scores under `legends_of_the_arena_save_v1`. `sanitizeSaveData()` validates and clamps every field so corrupted or outdated `localStorage` data never crashes the app.
 
 ---
 
@@ -336,6 +348,7 @@ Every fighter supports **three distinct colorways** selectable directly on `Char
 | Special Attack | `U` / `E` / `Enter` | `E` / `Y` | `SP` Button (glows when ready) |
 | EX Special *(50 SP)* | `→ + U` *(Forward + Special)* | `→ + E` | `→ + SP` (`EX READY` at 50 SP) |
 | Super Finisher *(100 SP)* | `B` *(or `S + U`)* | `B` *(or `S + E`)* | `MAX` Button (gold at 100 SP) |
+| Super Dash Chase *(15 SP)* | `N` *(or Run + HK)* | `N` *(or Run + HK)* | — |
 | Pause | `Esc` | `Esc` | Top-right Pause icon |
 
 ### Player 2 (Local Versus Only)
@@ -348,6 +361,7 @@ Every fighter supports **three distinct colorways** selectable directly on `Char
 | Block / Just-Frame Parry | `Right Shift` / `M` / `Numpad 0` |
 | Special Attack | `U` / `Numpad 4` / `/` |
 | Super Finisher *(100 SP)* | `Numpad 6` / `]` |
+| Super Dash Chase *(15 SP)* | `[` / `Numpad 7` |
 
 ### Gamepad / Fightstick (Web Gamepad API)
 | Action | Standard Controller Mapping |
@@ -378,7 +392,7 @@ npm install
 # Start development server (http://localhost:3000)
 npm run dev
 
-# Run Vitest unit tests (30 tests: gallery, lore, frame data, custom palettes, jukebox, EX specials, combo trials, announcer, combat, save system)
+# Run Vitest unit tests (35 tests: air combat, super dash, rage boost, props, replays, gallery, lore, frame data, custom palettes, jukebox, EX specials, combo trials, announcer, combat, save system)
 npm test
 
 # Type-check with TypeScript

@@ -9,11 +9,13 @@ interface MainMenuScreenProps {
   arcadeVictories: number;
   bestSurvivalStreak: number;
   unlockedGalleryCount: number;
+  savedReplaysCount: number;
   onToggleMute: () => void;
   onQuickPlay: () => void;
   onSelectMode: (mode: GameMode) => void;
   onOpenCharacters: () => void;
   onOpenGallery: () => void;
+  onOpenReplays: () => void;
   onOpenSettings: () => void;
   onOpenJukebox: () => void;
   onOpenHighScores: () => void;
@@ -24,11 +26,13 @@ export function MainMenuScreen({
   arcadeVictories,
   bestSurvivalStreak,
   unlockedGalleryCount,
+  savedReplaysCount,
   onToggleMute,
   onQuickPlay,
   onSelectMode,
   onOpenCharacters,
   onOpenGallery,
+  onOpenReplays,
   onOpenSettings,
   onOpenJukebox,
   onOpenHighScores,
@@ -156,6 +160,14 @@ export function MainMenuScreen({
               <span aria-hidden="true" className="text-stone-600">·</span>
               <button
                 type="button"
+                onClick={onOpenReplays}
+                className="hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Replays ({savedReplaysCount})
+              </button>
+              <span aria-hidden="true" className="text-stone-600">·</span>
+              <button
+                type="button"
                 onClick={onOpenJukebox}
                 className="hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
               >
@@ -183,7 +195,7 @@ export function MainMenuScreen({
 
         {/* Single flat control-hint line at bottom */}
         <p className="text-xs tracking-wide text-stone-300/85">
-          WASD Move · J Punch · K Light Kick · L Heavy Kick · Shift Block · U Special · Esc Pause
+          WASD Move · J Punch · K Kick · L Heavy · Shift Block · U Special · N Super Dash · Esc Pause
         </p>
       </div>
     </div>

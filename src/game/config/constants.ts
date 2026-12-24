@@ -37,6 +37,21 @@ export const GUARD_REGEN_RATE = 14;
 export const GUARD_CRUSH_STUN = 1.35;
 export const PARRY_GUARD_RESTORE = 20;
 
+export const RAGE_HP_THRESHOLD = 0.25;
+export const RAGE_DAMAGE_MULTIPLIER = 1.2;
+export const RAGE_ENERGY_REGEN_MULT = 1.8;
+
+export const SUPER_DASH_SPEED = 760;
+export const SUPER_DASH_DURATION = 0.34;
+export const SUPER_DASH_COOLDOWN = 1.4;
+export const SUPER_DASH_COST = 15;
+
+export const CORNER_HAZARD_BONUS_DMG = 8;
+
+export const REPLAY_SAMPLE_INTERVAL = 0.066;
+export const MAX_REPLAY_FRAMES = 900;
+export const MAX_SAVED_REPLAYS = 6;
+
 export const GUARD_DAMAGE: Record<AttackKind, number> = {
   punch: 10,
   light_kick: 12,

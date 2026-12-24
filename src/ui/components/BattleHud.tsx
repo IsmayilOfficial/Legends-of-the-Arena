@@ -94,6 +94,11 @@ export function BattleHud({
                   <span className="font-display text-lg font-extrabold italic tracking-wide text-amber-100 sm:text-2xl truncate">
                     {hud.p1.name}
                   </span>
+                  {hud.p1.rageActive && (
+                    <span className="bg-red-600/95 px-1.5 py-0.5 font-mono-nums text-[10px] font-bold tracking-wider text-white animate-pulse">
+                      RAGE
+                    </span>
+                  )}
                   <div className="flex items-center gap-1" aria-label={`P1 rounds won: ${hud.p1.roundsWon}`}>
                     {Array.from({ length: hud.roundsToWin }).map((_, idx) => (
                       <span
@@ -234,6 +239,11 @@ export function BattleHud({
                       </span>
                     )}
                   </span>
+                  {hud.p2.rageActive && (
+                    <span className="bg-red-600/95 px-1.5 py-0.5 font-mono-nums text-[10px] font-bold tracking-wider text-white animate-pulse">
+                      RAGE
+                    </span>
+                  )}
                   <div className="flex items-center gap-1" aria-label={`P2 rounds won: ${hud.p2.roundsWon}`}>
                     {Array.from({ length: hud.roundsToWin }).map((_, idx) => (
                       <span

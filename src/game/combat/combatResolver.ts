@@ -10,6 +10,7 @@ import {
   PARRY_ATTACKER_STUN,
   PARRY_ENERGY_BONUS,
   PARRY_GUARD_RESTORE,
+  RAGE_DAMAGE_MULTIPLIER,
 } from '../config/constants';
 import type { AttackKind, InputFrame } from '../types';
 import { getFighterHitbox, getFighterHurtbox, rectsOverlap } from './hitbox';
@@ -33,6 +34,7 @@ export interface HitResolutionEvent {
   guardCrushed?: boolean;
   counterHit?: boolean;
   juggled?: boolean;
+  airHit?: boolean;
 }
 
 export function computeDamage(
@@ -43,9 +45,10 @@ export function computeDamage(
 ): number {
   const powerMult = 0.8 + attacker.config.stats.power * 0.04;
   const defenseMult = 1.15 - defender.config.stats.defense * 0.03;
+  const rageMult = attacker.rageActive ? RAGE_DAMAGE_MULTIPLIER : 1;
   // Classic combo scaling so long chains feel strong but fair
   const scaling = Math.max(0.55, 1 - Math.max(0, comboCount - 1) * 0.08);
-  return Math.max(2, Math.round(baseDamage * powerMult * defenseMult * scaling));
+  return Math.max(2, Math.round(baseDamage * powerMult * defenseMult * rageMult * scaling));
 }
 
 export function applyHitToDefender(
@@ -60,7 +63,8 @@ export function applyHitToDefender(
 ): HitResolutionEvent {
   const data = ATTACK_FRAME_DATA[kind];
   const isThrow = kind === 'throw';
-  const blocked = !isThrow && isActivelyGuarding(defender, defenderInput, data.hitHeight);
+  const airAttack = Boolean(attacker.isAirAttack || !attacker.grounded);
+  const blocked = !isThrow && isActivelyGuarding(defender, defenderInput, data.hitHeight, airAttack);
 
   if (blocked) {
     // Just-frame Parry: zero damage, big SP & guard reward, brief attacker stun for punish
@@ -235,6 +239,7 @@ export function applyHitToDefender(
     blocked: false,
     counterHit,
     juggled,
+    airHit: airAttack,
     hitX,
     hitY,
     hitstop: isKo ? 0.14 : data.hitstop + (counterHit ? 0.032 : 0),

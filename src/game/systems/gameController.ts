@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
 import { BootScene } from '../scenes/BootScene';
 import { BattleScene, type BattleLaunchConfig } from '../scenes/BattleScene';
-import type { PlayerKeyBindings, TrainingStats } from '../types';
+import type { PlayerKeyBindings, SavedReplay, TrainingStats } from '../types';
 
 export class ArenaGameController {
   private game: Phaser.Game | null = null;
@@ -79,6 +79,10 @@ export class ArenaGameController {
 
   public getP1RemainingHp(): number {
     return this.getBattleScene()?.getP1RemainingHp() ?? 100;
+  }
+
+  public getLastReplay(): SavedReplay | null {
+    return this.getBattleScene()?.getLastReplay() ?? null;
   }
 
   public restartMatch(launch: BattleLaunchConfig): void {

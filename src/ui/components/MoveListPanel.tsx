@@ -110,16 +110,16 @@ export function MoveListPanel({ fighterId, onClose }: MoveListPanelProps) {
           {moves.map((m) => (
             <div
               key={m.name}
-              className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+              className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 py-2.5 text-xs"
             >
-              <div className="min-w-[170px]">
+              <div className="min-w-0 flex-1 pr-3">
                 <div className="font-display text-lg font-bold italic text-stone-100 leading-tight">
                   {m.name}
                 </div>
                 <div className="text-[11px] text-stone-400">{m.note}</div>
               </div>
 
-              <div className="flex items-center gap-4">
+              <div className="flex shrink-0 items-center gap-4">
                 <div className="text-right font-mono-nums">
                   <div className="text-amber-200 font-bold">{m.input}</div>
                   <div className="text-[10px] text-stone-500">Touch: {m.touch}</div>
@@ -140,13 +140,25 @@ export function MoveListPanel({ fighterId, onClose }: MoveListPanelProps) {
             <strong className="text-stone-200">Dash:</strong> Double-tap ← ← / → → (Backdash has brief invulnerability)
           </span>
           <span>
+            <strong className="text-cyan-300">Super Dash (N):</strong> Homing chase (15 SP) · cancel into air normals or specials
+          </span>
+          <span>
+            <strong className="text-amber-300">Air Combat:</strong> Jump-ins beat crouch block · Hold Back/Block mid-air to Air Block
+          </span>
+          <span>
+            <strong className="text-red-300">Rage Boost:</strong> At ≤ 25% HP deal 1.2× dmg with faster SP gain
+          </span>
+          <span>
+            <strong className="text-orange-300">Corner Hazards:</strong> Smash arena props (+12 SP) or launch foes through them (+8 dmg)
+          </span>
+          <span>
             <strong className="text-cyan-300">Parry:</strong> Tap Block/Back right before impact (0 dmg, +18 SP, stuns foe)
           </span>
           <span>
             <strong className="text-rose-300">Counter / Juggle:</strong> Hit startup for 1.25× dmg · Corner launch triggers Wall Bounce
           </span>
           <span>
-            <strong className="text-stone-200">Combo:</strong> P → K → Uppercut / Sweep / HK → Special / Super
+            <strong className="text-stone-200">Combo:</strong> P → K → Uppercut / Sweep / HK → Special / Air Special / Super
           </span>
         </div>
       </div>

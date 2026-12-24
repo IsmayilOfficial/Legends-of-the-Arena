@@ -582,9 +582,13 @@ export class FighterRenderer {
         const gd = ghost.facing;
         const lean = ghost.state === 'dash_forward' ? 18 : ghost.state === 'dash_back' ? -12 : 8;
         const ghostTint =
-          ghost.activeAttack === 'ex_special' || ghost.activeAttack === 'super'
-            ? 0xfde047
-            : aura;
+          f.superDashTimer > 0
+            ? 0x38bdf8
+            : ghost.activeAttack === 'ex_special' || ghost.activeAttack === 'super'
+              ? 0xfde047
+              : f.rageActive
+                ? 0xef4444
+                : aura;
 
         ag.fillStyle(ghostTint, alpha * 0.88);
         // Torso silhouette
@@ -621,12 +625,41 @@ export class FighterRenderer {
     );
 
     const pose = computePose(f);
+    if (!f.grounded && (f.state === 'punch' || f.state === 'light_kick' || f.state === 'heavy_kick')) {
+      // Dynamic airborne jump-in tuck so aerial attacks read crisply
+      pose.backKnee = { x: -24, y: -56 };
+      pose.backFoot = { x: -38, y: -24 };
+      if (f.state === 'punch') {
+        pose.frontKnee = { x: 26, y: -62 };
+        pose.frontFoot = { x: 10, y: -28 };
+      }
+      pose.torsoLean += 0.14;
+    }
     const dir = f.facing;
     const sx = f.config.widthScale * f.squashX;
     const sy = f.config.heightScale * f.squashY;
 
     const tx = (lx: number) => f.x + (lx + pose.bodyOffsetX) * sx * dir;
     const ty = (ly: number) => f.y + (ly + pose.bodyOffsetY) * sy;
+
+    // Comeback Rage crimson flame aura behind fighter
+    if (f.rageActive) {
+      const pulse = 0.88 + Math.sin(f.animTime * 20) * 0.14;
+      g.fillStyle(0xef4444, 0.22);
+      g.fillEllipse(tx(0), ty(-92), 144 * sx * pulse, 212 * sy * pulse);
+      g.lineStyle(3.2, 0xf87171, 0.65);
+      g.strokeEllipse(tx(0), ty(-92), 124 * sx * pulse, 194 * sy * pulse);
+    }
+
+    // Super Dash chase speed cone
+    if (f.superDashTimer > 0) {
+      g.fillStyle(0x38bdf8, 0.24);
+      g.fillEllipse(tx(6), ty(-102), 156 * sx, 118 * sy);
+      g.lineStyle(4, 0xfde047, 0.78);
+      g.lineBetween(tx(-70), ty(-138), tx(38), ty(-128));
+      g.lineBetween(tx(-82), ty(-96), tx(42), ty(-94));
+      g.lineBetween(tx(-66), ty(-58), tx(34), ty(-64));
+    }
 
     // Special / Uppercut energy aura glow behind fighter
     if (pose.specialAura && pose.specialAura > 0) {

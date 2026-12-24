@@ -36,6 +36,7 @@ export type AppScreen =
   | 'combo_trials'
   | 'jukebox'
   | 'gallery'
+  | 'replays'
   | 'battle'
   | 'settings'
   | 'high_scores';
@@ -159,6 +160,7 @@ export interface InputFrame {
   special: boolean;
   super: boolean;
   throw: boolean;
+  superDash?: boolean;
   // Edge-triggered actions
   jumpPressed: boolean;
   punchPressed: boolean;
@@ -167,6 +169,7 @@ export interface InputFrame {
   specialPressed: boolean;
   superPressed: boolean;
   throwPressed: boolean;
+  superDashPressed?: boolean;
 }
 
 export interface FighterSnapshot {
@@ -187,6 +190,8 @@ export interface FighterSnapshot {
   isBlocking: boolean;
   useAltPalette?: boolean;
   paletteVariant?: PaletteVariant;
+  rageActive?: boolean;
+  superDashActive?: boolean;
 }
 
 export interface InputHistoryEntry {
@@ -285,6 +290,8 @@ export interface MatchResultSummary {
   guardCrushes?: number;
   wallBounces?: number;
   superFinishers?: number;
+  propsBroken?: number;
+  airHits?: number;
 }
 
 export interface PlayerKeyBindings {
@@ -345,7 +352,52 @@ export interface SaveData {
   totalLosses: number;
   bestSurvivalStreak: number;
   highScores: HighScoreEntry[];
+  savedReplays: SavedReplay[];
   settings: GameSettings;
+}
+
+export interface ReplayFighterFrame {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  state: FighterPoseState;
+  stateTimer: number;
+  animTime: number;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  guard: number;
+  comboCount: number;
+  rageActive: boolean;
+  hitFlash: boolean;
+  superDashActive: boolean;
+}
+
+export interface ReplayFrame {
+  t: number;
+  roundNumber: number;
+  timer: number;
+  p1: ReplayFighterFrame;
+  p2: ReplayFighterFrame;
+  bannerText?: string;
+}
+
+export interface SavedReplay {
+  id: string;
+  title: string;
+  createdAtIso: string;
+  mode: GameMode;
+  stageId: StageId;
+  p1Id: FighterId;
+  p2Id: FighterId;
+  p1Palette: PaletteVariant;
+  p2Palette: PaletteVariant;
+  winnerPlayer: 1 | 2 | 'draw';
+  roundsWon: number;
+  roundsLost: number;
+  maxCombo: number;
+  durationSec: number;
+  frames: ReplayFrame[];
 }
 
 export interface Rect {

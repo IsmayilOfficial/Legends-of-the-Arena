@@ -41,6 +41,7 @@ export function createEmptyInput(): InputFrame {
     special: false,
     super: false,
     throw: false,
+    superDash: false,
     jumpPressed: false,
     punchPressed: false,
     lightKickPressed: false,
@@ -48,6 +49,7 @@ export function createEmptyInput(): InputFrame {
     specialPressed: false,
     superPressed: false,
     throwPressed: false,
+    superDashPressed: false,
   };
 }
 
@@ -129,6 +131,7 @@ export class KeyboardInputManager {
     const superCodes = withCustom(c.super, ['KeyB']);
     const throwCodes = withCustom(c.throw, singlePlayerMode ? ['KeyO', 'KeyV'] : ['KeyV']);
     const runCodes = singlePlayerMode ? ['KeyQ'] : ['KeyQ'];
+    const superDashCodes = singlePlayerMode ? ['KeyN'] : ['KeyN'];
 
     return {
       left: this.hasAny(leftCodes),
@@ -143,6 +146,7 @@ export class KeyboardInputManager {
       special: this.hasAny(specialCodes),
       super: this.hasAny(superCodes),
       throw: this.hasAny(throwCodes),
+      superDash: this.hasAny(superDashCodes),
       jumpPressed: this.pressedAny(upCodes),
       punchPressed: this.pressedAny(punchCodes),
       lightKickPressed: this.pressedAny(lightKickCodes),
@@ -150,6 +154,7 @@ export class KeyboardInputManager {
       specialPressed: this.pressedAny(specialCodes),
       superPressed: this.pressedAny(superCodes),
       throwPressed: this.pressedAny(throwCodes),
+      superDashPressed: this.pressedAny(superDashCodes),
     };
   }
 
@@ -166,6 +171,7 @@ export class KeyboardInputManager {
     const superCodes = ['Numpad6', 'BracketRight'];
     const throwCodes = ['KeyP', 'Numpad5'];
     const runCodes = ['KeyI'];
+    const superDashCodes = ['BracketLeft', 'Numpad7'];
 
     return {
       left: this.hasAny(leftCodes),
@@ -180,6 +186,7 @@ export class KeyboardInputManager {
       special: this.hasAny(specialCodes),
       super: this.hasAny(superCodes),
       throw: this.hasAny(throwCodes),
+      superDash: this.hasAny(superDashCodes),
       jumpPressed: this.pressedAny(upCodes),
       punchPressed: this.pressedAny(punchCodes),
       lightKickPressed: this.pressedAny(lightKickCodes),
@@ -187,6 +194,7 @@ export class KeyboardInputManager {
       specialPressed: this.pressedAny(specialCodes),
       superPressed: this.pressedAny(superCodes),
       throwPressed: this.pressedAny(throwCodes),
+      superDashPressed: this.pressedAny(superDashCodes),
     };
   }
 
@@ -265,6 +273,7 @@ export function mergeInputs(a: InputFrame, b: InputFrame): InputFrame {
     special: a.special || b.special,
     super: a.super || b.super,
     throw: a.throw || b.throw,
+    superDash: Boolean(a.superDash || b.superDash),
     jumpPressed: a.jumpPressed || b.jumpPressed,
     punchPressed: a.punchPressed || b.punchPressed,
     lightKickPressed: a.lightKickPressed || b.lightKickPressed,
@@ -272,6 +281,7 @@ export function mergeInputs(a: InputFrame, b: InputFrame): InputFrame {
     specialPressed: a.specialPressed || b.specialPressed,
     superPressed: a.superPressed || b.superPressed,
     throwPressed: a.throwPressed || b.throwPressed,
+    superDashPressed: Boolean(a.superDashPressed || b.superDashPressed),
   };
 }
 
